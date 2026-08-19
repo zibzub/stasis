@@ -104,6 +104,13 @@ interface StageGeometry {
   scaleY: number;
 }
 
+interface CoordinateRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface ThresholdView {
   marker: HTMLDivElement;
   nearActivationZone: boolean;
@@ -121,6 +128,7 @@ const CHAOS_END_AGE_YEARS = 8;
 const TARGET_CHUNK_HEIGHT = 1_200;
 const CHUNK_ROOT_MARGIN = "1400px 0px";
 const THRESHOLD_ROOT_MARGIN = "-42% 0px -42% 0px";
+const NON_GROUP_ALPHA = 0.4;
 const field = document.querySelector<HTMLDivElement>("#band-field")!;
 const methodology = document.querySelector<HTMLParagraphElement>("#methodology")!;
 
@@ -169,6 +177,12 @@ function classificationTags(cat: StasisCat) {
   return tags;
 }
 
+function buildHolderCounts(cats: StasisCat[]) {
+  const counts = new Map<number, number>();
+  for (const cat of cats) counts.set(cat.holder, (counts.get(cat.holder) ?? 0) + 1);
+  return counts;
+}
+
 function stageGeometry(stage: HTMLDivElement, layout: FieldLayout): StageGeometry {
   const bounds = stage.getBoundingClientRect();
   return {
@@ -180,6 +194,79 @@ function stageGeometry(stage: HTMLDivElement, layout: FieldLayout): StageGeometr
 
 function layoutToStagePoint(geometry: StageGeometry, x: number, y: number) {
   return { x: x * geometry.scaleX, y: y * geometry.scaleY };
+}
+
+function stageCatRect(layout: FieldLayout, geometry: StageGeometry, positioned: LayoutCat): CoordinateRect {
+  const position = layoutToStagePoint(geometry, positioned.x, positioned.y);
+  return {
+    left: position.x,
+    top: position.y,
+    width: layout.tileWidth * geometry.scaleX,
+    height: layout.tileHeight * geometry.scaleY
+  };
+}
+
+function overlapArea(first: CoordinateRect, second: CoordinateRect) {
+  const width = Math.max(0, Math.min(first.left + first.width, second.left + second.width) - Math.max(first.left, second.left));
+  const height = Math.max(0, Math.min(first.top + first.height, second.top + second.height) - Math.max(first.top, second.top));
+  return width * height;
+}
+
+function choosePinnedAnnotationPlacement(
+  layout: FieldLayout,
+  geometry: StageGeometry,
+  activeCat: LayoutCat,
+  annotationWidth: number,
+  annotationHeight: number
+) {
+  const margin = 8;
+  const selectedRect = stageCatRect(layout, geometry, activeCat);
+  const stageWidth = geometry.bounds.width;
+  const stageHeight = geometry.bounds.height;
+  const viewportRect: CoordinateRect = {
+    left: 0,
+    top: Math.max(0, -geometry.bounds.top),
+    width: stageWidth,
+    height: Math.max(0, Math.min(stageHeight, -geometry.bounds.top + window.innerHeight) - Math.max(0, -geometry.bounds.top))
+  };
+  const groupRects = layout.cats
+    .filter((positioned) => positioned.cat.holder === activeCat.cat.holder)
+    .filter((positioned) => positioned === activeCat || overlapArea(stageCatRect(layout, geometry, positioned), viewportRect) > 0)
+    .map((positioned) => stageCatRect(layout, geometry, positioned));
+  const maxLeft = Math.max(margin, stageWidth - annotationWidth - margin);
+  const maxTop = Math.max(margin, stageHeight - annotationHeight - margin);
+  const viewportMinTop = Math.max(margin, -geometry.bounds.top + margin);
+  const viewportMaxTop = Math.min(maxTop, -geometry.bounds.top + window.innerHeight - annotationHeight - margin);
+  const safeMinTop = Math.min(viewportMinTop, maxTop);
+  const safeMaxTop = Math.max(safeMinTop, viewportMaxTop);
+  const centeredLeft = selectedRect.left + (selectedRect.width - annotationWidth) / 2;
+  const centeredTop = selectedRect.top + (selectedRect.height - annotationHeight) / 2;
+  const gap = 8;
+  const rawCandidates = [
+    { left: selectedRect.left + selectedRect.width + gap, top: centeredTop },
+    { left: selectedRect.left - annotationWidth - gap, top: centeredTop },
+    { left: centeredLeft, top: selectedRect.top - annotationHeight - gap },
+    { left: centeredLeft, top: selectedRect.top + selectedRect.height + gap },
+    { left: selectedRect.left + selectedRect.width + gap, top: selectedRect.top - annotationHeight - gap },
+    { left: selectedRect.left + selectedRect.width + gap, top: selectedRect.top + selectedRect.height + gap },
+    { left: selectedRect.left - annotationWidth - gap, top: selectedRect.top - annotationHeight - gap },
+    { left: selectedRect.left - annotationWidth - gap, top: selectedRect.top + selectedRect.height + gap }
+  ];
+  const candidates = rawCandidates.map((candidate) => {
+    const left = clamp(candidate.left, margin, maxLeft);
+    const top = clamp(candidate.top, safeMinTop, safeMaxTop);
+    const rect = { left, top, width: annotationWidth, height: annotationHeight };
+    const totalOverlap = groupRects.reduce((sum, groupRect) => sum + overlapArea(rect, groupRect), 0);
+    const overlappedCats = groupRects.filter((groupRect) => overlapArea(rect, groupRect) > 0).length;
+    const distance = Math.hypot(
+      left + annotationWidth / 2 - (selectedRect.left + selectedRect.width / 2),
+      top + annotationHeight / 2 - (selectedRect.top + selectedRect.height / 2)
+    );
+    return { left, top, totalOverlap, overlappedCats, distance };
+  });
+  return candidates.sort((first, second) =>
+    first.totalOverlap - second.totalOverlap || first.overlappedCats - second.overlappedCats || first.distance - second.distance
+  )[0];
 }
 
 function hitTest(layout: FieldLayout, x: number, y: number) {
@@ -325,14 +412,21 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
   };
 }
 
-function renderChunk(view: ChunkView, layout: FieldLayout, image: HTMLImageElement, atlas: StasisData["atlas"]) {
-  if (view.canvas) return;
-  const canvas = document.createElement("canvas");
-  canvas.className = "chunk-canvas";
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.style.height = `${view.chunk.height}px`;
-  canvas.width = Math.ceil(layout.width * layout.dpr);
-  canvas.height = Math.ceil(view.chunk.height * layout.dpr);
+function renderChunk(
+  view: ChunkView,
+  layout: FieldLayout,
+  image: HTMLImageElement,
+  atlas: StasisData["atlas"],
+  pinnedHolder: number | null
+) {
+  const canvas = view.canvas ?? document.createElement("canvas");
+  if (!view.canvas) {
+    canvas.className = "chunk-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.style.height = `${view.chunk.height}px`;
+    canvas.width = Math.ceil(layout.width * layout.dpr);
+    canvas.height = Math.ceil(view.chunk.height * layout.dpr);
+  }
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas 2D context is unavailable.");
   context.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
@@ -348,12 +442,17 @@ function renderChunk(view: ChunkView, layout: FieldLayout, image: HTMLImageEleme
       const sourceX = atlasColumn * atlas.tileWidth;
       const sourceY = atlasRow * atlas.tileHeight;
       const drawY = positioned.y - view.chunk.top;
+      context.save();
+      context.globalAlpha = pinnedHolder !== null && positioned.cat.holder !== pinnedHolder ? NON_GROUP_ALPHA : 1;
       context.drawImage(image, sourceX, sourceY, atlas.tileWidth, atlas.tileHeight, positioned.x, drawY, layout.tileWidth, layout.tileHeight);
+      context.restore();
     }
   }
 
-  view.canvas = canvas;
-  view.element.append(canvas);
+  if (!view.canvas) {
+    view.canvas = canvas;
+    view.element.append(canvas);
+  }
 }
 
 function createInspectionElements(): InspectionElements {
@@ -451,6 +550,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   const width = Math.max(1, container.clientWidth);
   const layout = buildLayout(data, width);
   const snapshotTimestamp = Date.parse(data.snapshot.timestampIso) / 1000;
+  const holderCounts = buildHolderCounts(data.cats);
   const stage = document.createElement("div");
   stage.className = "continuous-stage";
   stage.style.height = `${layout.height}px`;
@@ -495,6 +595,22 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   let activeCat: LayoutCat | null = null;
   let pendingPointer: { id: number; x: number; y: number; moved: boolean } | null = null;
 
+  const currentPinnedHolder = () => pinnedCat?.cat.holder ?? null;
+
+  const redrawAllocatedChunks = () => {
+    const pinnedHolder = currentPinnedHolder();
+    for (const view of views) {
+      if (view.canvas) renderChunk(view, layout, image, data.atlas, pinnedHolder);
+    }
+  };
+
+  const setPinnedCat = (nextCat: LayoutCat | null) => {
+    if (nextCat === pinnedCat) return false;
+    pinnedCat = nextCat;
+    redrawAllocatedChunks();
+    return true;
+  };
+
   const pointForEvent = (event: PointerEvent) => {
     const geometry = stageGeometry(stage, layout);
     return {
@@ -503,9 +619,9 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     };
   };
 
-  const renderInspection = () => {
+  const renderInspection = (force = false) => {
     const nextCat = pinnedCat ?? hoveredCat;
-    if (nextCat === activeCat) return;
+    if (!force && nextCat === activeCat) return;
     activeCat = nextCat;
     if (!activeCat) {
       inspection.outline.hidden = true;
@@ -526,7 +642,15 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     const tagsLine = document.createElement("span");
     tagsLine.className = "inspection-tags";
     tagsLine.textContent = tags.join(" · ");
-    inspection.annotation.replaceChildren(title, ageLine, outgoingLine, tagsLine);
+    const annotationLines: HTMLElement[] = [title, ageLine, outgoingLine];
+    if (pinnedCat) {
+      const groupLine = document.createElement("span");
+      const groupCount = holderCounts.get(activeCat.cat.holder) ?? 1;
+      groupLine.textContent = `Wallet · ${groupCount} ${groupCount === 1 ? "cat" : "cats"}`;
+      annotationLines.push(groupLine);
+    }
+    annotationLines.push(tagsLine);
+    inspection.annotation.replaceChildren(...annotationLines);
     inspection.annotation.hidden = false;
 
     const geometry = stageGeometry(stage, layout);
@@ -534,28 +658,35 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     renderPixelOutline(inspection.outline, outlineSourceCanvas, image, data.atlas, layout, geometry, activeCat);
 
     const margin = 8;
-    const catPosition = layoutToStagePoint(geometry, activeCat.x, activeCat.y);
-    const catWidth = layout.tileWidth * geometry.scaleX;
-    const catHeight = layout.tileHeight * geometry.scaleY;
+    const catRect = stageCatRect(layout, geometry, activeCat);
     const stageWidth = geometry.bounds.width;
     const stageHeight = geometry.bounds.height;
     const annotationWidth = Math.min(240, stageWidth - margin * 2);
     inspection.annotation.style.width = `${annotationWidth}px`;
-    const viewportTop = -geometry.bounds.top + margin;
-    const viewportBottom = -geometry.bounds.top + window.innerHeight - inspection.annotation.offsetHeight - margin;
-    const aboveTop = catPosition.y - inspection.annotation.offsetHeight - margin;
-    const belowTop = catPosition.y + catHeight + margin;
-    let top = aboveTop >= viewportTop ? aboveTop : belowTop;
-    if (top > viewportBottom) top = aboveTop;
-    inspection.annotation.style.top = `${clamp(top, margin, Math.max(margin, stageHeight - inspection.annotation.offsetHeight - margin))}px`;
+    let left: number;
+    let top: number;
+    if (pinnedCat) {
+      const placement = choosePinnedAnnotationPlacement(layout, geometry, activeCat, annotationWidth, inspection.annotation.offsetHeight);
+      left = placement.left;
+      top = placement.top;
+    } else {
+      const viewportTop = -geometry.bounds.top + margin;
+      const viewportBottom = -geometry.bounds.top + window.innerHeight - inspection.annotation.offsetHeight - margin;
+      const aboveTop = catRect.top - inspection.annotation.offsetHeight - margin;
+      const belowTop = catRect.top + catRect.height + margin;
+      top = aboveTop >= viewportTop ? aboveTop : belowTop;
+      if (top > viewportBottom) top = aboveTop;
+      top = clamp(top, margin, Math.max(margin, stageHeight - inspection.annotation.offsetHeight - margin));
 
-    const rightTop = catPosition.x + catWidth + margin;
-    const leftTop = catPosition.x - annotationWidth - margin;
-    const maxLeft = Math.max(margin, stageWidth - annotationWidth - margin);
-    const left = rightTop + annotationWidth <= stageWidth - margin
-      ? rightTop
-      : clamp(leftTop, margin, maxLeft);
+      const rightTop = catRect.left + catRect.width + margin;
+      const leftTop = catRect.left - annotationWidth - margin;
+      const maxLeft = Math.max(margin, stageWidth - annotationWidth - margin);
+      left = rightTop + annotationWidth <= stageWidth - margin
+        ? rightTop
+        : clamp(leftTop, margin, maxLeft);
+    }
     inspection.annotation.style.left = `${left}px`;
+    inspection.annotation.style.top = `${top}px`;
   };
 
   const updateHover = (event: PointerEvent) => {
@@ -585,9 +716,10 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     const point = pointForEvent(event);
     if (!pendingPointer.moved) {
       const nextCat = hitTest(layout, point.x, point.y);
-      pinnedCat = nextCat;
+      const nextPinnedCat = pinnedCat === nextCat ? null : nextCat;
+      const pinChanged = setPinnedCat(nextPinnedCat);
       hoveredCat = nextCat;
-      renderInspection();
+      renderInspection(pinChanged);
     }
     pendingPointer = null;
   };
@@ -604,9 +736,33 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
-    pinnedCat = null;
+    const pinChanged = setPinnedCat(null);
     hoveredCat = null;
-    renderInspection();
+    renderInspection(pinChanged);
+  };
+
+  const isPinnedCatOnscreen = () => {
+    if (!pinnedCat) return true;
+    const geometry = stageGeometry(stage, layout);
+    const sprite = stageCatRect(layout, geometry, pinnedCat);
+    const viewportLeft = Math.max(0, -geometry.bounds.left);
+    const viewportTop = Math.max(0, -geometry.bounds.top);
+    const viewportRight = Math.min(geometry.bounds.width, window.innerWidth - geometry.bounds.left);
+    const viewportBottom = Math.min(geometry.bounds.height, window.innerHeight - geometry.bounds.top);
+    if (viewportRight <= viewportLeft || viewportBottom <= viewportTop) return false;
+    return overlapArea(sprite, {
+      left: viewportLeft,
+      top: viewportTop,
+      width: viewportRight - viewportLeft,
+      height: viewportBottom - viewportTop
+    }) > 0;
+  };
+
+  const onWindowScroll = () => {
+    if (!pinnedCat || isPinnedCatOnscreen()) return;
+    const pinChanged = setPinnedCat(null);
+    hoveredCat = null;
+    renderInspection(pinChanged);
   };
 
   stage.addEventListener("pointerdown", onPointerDown);
@@ -615,6 +771,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   stage.addEventListener("pointercancel", onPointerCancel);
   stage.addEventListener("pointerleave", onPointerLeave);
   stage.addEventListener("keydown", onKeyDown);
+  window.addEventListener("scroll", onWindowScroll, { passive: true });
 
   const releaseChunk = (view: ChunkView) => {
     view.canvas?.remove();
@@ -625,7 +782,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
         for (const entry of entries) {
           const view = views.find((candidate) => candidate.element === entry.target);
           if (!view) continue;
-          if (entry.isIntersecting) renderChunk(view, layout, image, data.atlas);
+          if (entry.isIntersecting) renderChunk(view, layout, image, data.atlas, currentPinnedHolder());
           else releaseChunk(view);
         }
       }, { rootMargin: CHUNK_ROOT_MARGIN })
@@ -653,7 +810,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   if (chunkObserver) {
     for (const view of views) chunkObserver.observe(view.element);
   } else {
-    for (const view of views) renderChunk(view, layout, image, data.atlas);
+    for (const view of views) renderChunk(view, layout, image, data.atlas, currentPinnedHolder());
   }
   if (thresholdObserver) {
     for (const view of thresholdViews) thresholdObserver.observe(view.marker);
@@ -669,6 +826,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
       stage.removeEventListener("pointercancel", onPointerCancel);
       stage.removeEventListener("pointerleave", onPointerLeave);
       stage.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onWindowScroll);
       for (const view of views) releaseChunk(view);
       container.replaceChildren();
     }
