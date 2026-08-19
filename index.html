@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#08111c" />
+    <title>Stasis — MoonCat dormancy field</title>
+  </head>
+  <body>
+    <main class="site-shell">
+      <header class="topbar">
+        <h1>Stasis</h1>
+        <details class="about">
+          <summary>About this field</summary>
+          <div class="about-copy">
+            <p>
+              A static field of 2,578 MoonCats held by wallets with no outgoing Ethereum L1 transaction for at least
+              four years. The field descends from looser to more settled dormancy.
+            </p>
+            <p id="methodology"></p>
+            <p>Dormancy is an activity signal. It does not prove that keys are lost, that a wallet is abandoned, or that there has been no activity on another chain.</p>
+          </div>
+        </details>
+      </header>
+
+      <section class="field" aria-label="MoonCat dormancy field">
+        <div id="band-field" class="band-field" aria-live="polite"></div>
+      </section>
+
+      <footer class="footer-note">
+        Ethereum mainnet · finalized snapshot · static study
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

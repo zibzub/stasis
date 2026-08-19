@@ -1,0 +1,37 @@
+# Stasis
+
+Stasis is a Vite + vanilla TypeScript static prototype for the MoonCat dormancy field. It renders the complete `>=4-year` cohort—2,578 MoonCats held by 886 EOA or delegated-EOA wallets—as pixel-art sprites on one continuous responsive Canvas 2D atmosphere, ordered from least dormant to oldest by exact last-outgoing age.
+
+## Setup
+
+Requires Node.js 20 or newer and sibling read-only checkouts at:
+
+- `../mooncat-holder-activity`
+- `../catmoon`
+
+```sh
+npm install
+npm run sync:data
+npm run check
+npm run dev
+```
+
+`npm run sync:data` reads `mooncat-holder-activity/data/holders.json`, `data/holding-tenure.json`, and `dormancy-findings.md`, validates the pinned snapshot and cohort invariants, writes `public/data/stasis.json`, and copies CatMoon's `public/img/allcats.png` into the local public assets. The script validates the atlas as 3,360 × 3,498 pixels (160 × 159 tiles at 21 × 22 pixels). It fails loudly if source data is missing, malformed, mismatched, or incomplete.
+
+`npm run build` runs the data sync automatically before Vite produces `dist/`. The deployed site has no runtime dependency on either sibling repository, RPC, API, or blockchain.
+
+## Data provenance
+
+The pinned source is Ethereum mainnet finalized block `25,784,643` at `2026-08-18T21:23:35Z`. Dormancy means the holder address's last outgoing Ethereum L1 transaction relative to that snapshot. It is a conservative activity signal, not evidence that keys are lost, that a wallet is abandoned, or that there has been no activity on another chain.
+
+The generated artifact keeps holder records separate from cat records: cats refer to a deduplicated numeric holder entry, and each cat carries its exact outgoing timestamp, rescue order, CatID, rescue-year and early-rescue flags, dormancy band, and cleanly joined current holding-since timestamp from the tenure artifact. The annual bands are calculated from exact UTC calendar-anniversary cutoffs and are validated as `1,387 / 456 / 28 / 74 / 543 / 90`.
+
+## Architecture
+
+- `scripts/build-stasis-data.mjs` is the deterministic source-to-presentation pipeline and local atlas sync.
+- `src/main.ts` loads only the generated JSON and local atlas, builds one exact-age-sorted logical layout, interpolates settling continuously from loose to regular, applies deterministic age-decaying positional disorder that reaches zero by 8+ years, and crops upright sprites into bounded Canvas 2D chunks. Chunks are allocated near the viewport and released when far away; row boundaries are chosen so sprites do not cross chunk seams.
+- `src/styles.css` owns the mobile-first page shell, document-wide cooling gradient, and faint 5+/6+/7+/8+/9+ threshold overlays that briefly clarify when they cross the viewport activation zone. No framework or interaction library is used.
+
+## Deliberate v1 exclusions
+
+There is no animation, motion, physics, parallax, gas-to-solid treatment, cohort toggle, highlight, name or rescue-order label, search, routing, hover state, detail panel, wallet connection, live RPC/API call, or 2–4-year/never-sent cohort. Browser/headless visual testing is intentionally not part of this prototype; inspect the rendered field manually after starting Vite.
