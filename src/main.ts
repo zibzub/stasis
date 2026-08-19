@@ -892,7 +892,8 @@ async function start() {
   const walletHighlightToggle = document.querySelector<HTMLButtonElement>("#wallet-highlight-toggle")!;
   const rescueYearToggle = document.querySelector<HTMLButtonElement>("#rescue-year-toggle")!;
   const rescueIdToggle = document.querySelector<HTMLButtonElement>("#rescue-id-toggle")!;
-  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle) {
+  const backgroundTheme = document.querySelector<HTMLSelectElement>("#background-theme")!;
+  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle || !backgroundTheme) {
     throw new Error("Stasis shell is missing its control elements.");
   }
 
@@ -948,6 +949,9 @@ async function start() {
   walletHighlightToggle.addEventListener("click", () => toggleOverlay(walletHighlightToggle, "groupHighlight"));
   rescueYearToggle.addEventListener("click", () => toggleOverlay(rescueYearToggle, "textOverlay"));
   rescueIdToggle.addEventListener("click", () => toggleOverlay(rescueIdToggle, "rescueId"));
+  backgroundTheme.addEventListener("change", () => {
+    document.body.dataset.backgroundTheme = backgroundTheme.value;
+  });
 
   render();
   const resizeObserver = new ResizeObserver(() => render());

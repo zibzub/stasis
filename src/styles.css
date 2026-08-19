@@ -34,6 +34,54 @@ body {
   );
 }
 
+body[data-background-theme="cold"] {
+  background: linear-gradient(
+    180deg,
+    #102735 0%,
+    #174554 20%,
+    #315867 40%,
+    #52727c 60%,
+    #183541 80%,
+    #071017 100%
+  );
+}
+
+body[data-background-theme="ocean"] {
+  background: linear-gradient(
+    180deg,
+    #061826 0%,
+    #0b3444 20%,
+    #205968 40%,
+    #47797c 60%,
+    #17404c 80%,
+    #020b12 100%
+  );
+}
+
+body[data-background-theme="polar"] {
+  background: linear-gradient(
+    180deg,
+    #101c2f 0%,
+    #304b5a 20%,
+    #667b82 40%,
+    #526775 60%,
+    #252b4a 80%,
+    #090d1c 100%
+  );
+}
+
+body[data-background-theme="mineral"] {
+  background: linear-gradient(
+    180deg,
+    #111b2f 0%,
+    #234247 20%,
+    #454353 40%,
+    #39394f 60%,
+    #202238 80%,
+    #090b14 100%
+  );
+}
+
 .site-shell {
   width: 100%;
   margin: 0 auto;
@@ -155,6 +203,34 @@ h1 {
 .menu-option[aria-pressed="true"] .toggle-indicator::after {
   left: 21px;
   background: #d1e2e6;
+}
+.menu-theme {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid rgb(142 176 191 / 10%);
+  padding: 15px 8px 16px;
+}
+.menu-theme label {
+  color: #9eb4be;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.menu-theme select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid rgb(157 195 207 / 30%);
+  border-radius: 4px;
+  color: #c4d7dc;
+  background: rgb(3 11 17 / 72%);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+}
+.menu-theme select:focus-visible {
+  outline: 1px solid rgb(183 215 224 / 70%);
+  outline-offset: 2px;
 }
 .menu-about {
   margin-top: 6px;
