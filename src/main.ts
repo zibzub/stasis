@@ -52,6 +52,7 @@ interface LayoutCat {
   x: number;
   y: number;
   row: number;
+  holderRunIndex: number;
 }
 
 interface LayoutRow {
@@ -68,18 +69,10 @@ interface LayoutChunk {
   rowEnd: number;
 }
 
-interface ThresholdLayout {
-  years: number;
-  label: string;
-  count: number;
-  y: number;
-}
-
 interface FieldLayout {
   cats: LayoutCat[];
   rows: LayoutRow[];
   chunks: LayoutChunk[];
-  thresholds: ThresholdLayout[];
   width: number;
   height: number;
   tileWidth: number;
@@ -111,13 +104,19 @@ interface CoordinateRect {
   height: number;
 }
 
-interface ThresholdView {
-  marker: HTMLDivElement;
-  nearActivationZone: boolean;
+interface OverlayState {
+  textOverlay: boolean;
+  groupHighlight: boolean;
+  rescueId: boolean;
+}
+
+interface ChunkRenderOptions extends OverlayState {
+  pinnedHolder: number | null;
 }
 
 interface ContinuousRenderer {
   destroy: () => void;
+  redraw: () => void;
 }
 
 const ATLAS_URL = "/img/allcats.png";
@@ -127,12 +126,14 @@ const MIN_AGE_YEARS = 4;
 const CHAOS_END_AGE_YEARS = 8;
 const TARGET_CHUNK_HEIGHT = 1_200;
 const CHUNK_ROOT_MARGIN = "1400px 0px";
-const THRESHOLD_ROOT_MARGIN = "-42% 0px -42% 0px";
 const NON_GROUP_ALPHA = 0.4;
+const GROUP_BACKDROP_LIGHT = "rgb(159 219 223 / 34%)";
+const GROUP_BACKDROP_DARK = "rgb(0 4 9 / 58%)";
 const field = document.querySelector<HTMLDivElement>("#band-field")!;
 const methodology = document.querySelector<HTMLParagraphElement>("#methodology")!;
+const sectionBubble = document.querySelector<HTMLDivElement>("#section-bubble")!;
 
-if (!field || !methodology) throw new Error("Stasis shell is missing its field elements.");
+if (!field || !methodology || !sectionBubble) throw new Error("Stasis shell is missing its field elements.");
 
 const numberFormat = new Intl.NumberFormat("en-US");
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
@@ -181,6 +182,25 @@ function buildHolderCounts(cats: StasisCat[]) {
   const counts = new Map<number, number>();
   for (const cat of cats) counts.set(cat.holder, (counts.get(cat.holder) ?? 0) + 1);
   return counts;
+}
+
+function bandLabel(cat: StasisCat) {
+  const lowerYears: Record<BandKey, number> = {
+    "4-5y": 4,
+    "5-6y": 5,
+    "6-7y": 6,
+    "7-8y": 7,
+    "8-9y": 8,
+    "9y-plus": 9
+  };
+  return `${lowerYears[cat.band]}+ years`;
+}
+
+function classificationOverlayLabel(cat: StasisCat) {
+  if (cat.isDay1) return "D1";
+  if (cat.isDay2) return "D2";
+  if (cat.isWeek1) return "W1";
+  return String(cat.rescueYear).slice(-2);
 }
 
 function stageGeometry(stage: HTMLDivElement, layout: FieldLayout): StageGeometry {
@@ -306,18 +326,6 @@ function settlingForAge(age: number, oldestAge: number): SettlingProfile {
   };
 }
 
-function calendarCutoff(snapshotTimestamp: number, years: number) {
-  const snapshotDate = new Date(snapshotTimestamp * 1000);
-  return Date.UTC(
-    snapshotDate.getUTCFullYear() - years,
-    snapshotDate.getUTCMonth(),
-    snapshotDate.getUTCDate(),
-    snapshotDate.getUTCHours(),
-    snapshotDate.getUTCMinutes(),
-    snapshotDate.getUTCSeconds()
-  ) / 1000;
-}
-
 function buildChunks(rows: LayoutRow[], height: number): LayoutChunk[] {
   if (rows.length === 0) return [{ top: 0, height, rowStart: 0, rowEnd: 0 }];
 
@@ -354,6 +362,8 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
   let rowTop = padding;
   let catIndex = 0;
   let rowIndex = 0;
+  let holderRunIndex = -1;
+  let previousHolder: number | null = null;
 
   while (catIndex < orderedCats.length) {
     const rowProfile = settlingForAge(ageYears(orderedCats[catIndex], snapshotTimestamp), oldestAge);
@@ -367,6 +377,10 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
     rows.push({ top: rowTop, catStart: layoutCats.length, catEnd: layoutCats.length + rowCount, height: tileHeight });
     for (let column = 0; column < rowCount; column += 1) {
       const cat = orderedCats[catIndex + column];
+      if (cat.holder !== previousHolder) {
+        holderRunIndex += 1;
+        previousHolder = cat.holder;
+      }
       const profile = settlingForAge(ageYears(cat, snapshotTimestamp), oldestAge);
       const isRowEdge = column === 0 || column === rowCount - 1;
       const horizontalJitter = isRowEdge && completeRow ? 0 : (stableFraction(cat.rescueOrder, 1) - 0.5) * Math.min(profile.jitterX, rowGap * 0.48);
@@ -375,7 +389,8 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
         cat,
         x: padding + column * (tileWidth + rowGap) + horizontalJitter,
         y: rowTop + verticalJitter,
-        row: rowIndex
+        row: rowIndex,
+        holderRunIndex
       });
     }
 
@@ -385,25 +400,11 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
   }
 
   const height = rows.length === 0 ? padding * 2 : rows[rows.length - 1].top + tileHeight + padding;
-  const thresholds = [5, 6, 7, 8, 9].flatMap((years) => {
-    const cutoff = calendarCutoff(snapshotTimestamp, years);
-    const thresholdIndex = orderedCats.findIndex((cat) => cat.lastOutgoingTimestamp <= cutoff);
-    if (thresholdIndex < 0) return [];
-    const current = layoutCats[thresholdIndex];
-    const previous = layoutCats[Math.max(0, thresholdIndex - 1)];
-    return [{
-      years,
-      label: `${years}+`,
-      count: orderedCats.length - thresholdIndex,
-      y: thresholdIndex === 0 ? current.y : (previous.y + current.y) / 2
-    }];
-  });
 
   return {
     cats: layoutCats,
     rows,
     chunks: buildChunks(rows, height),
-    thresholds,
     width,
     height,
     tileWidth,
@@ -417,7 +418,7 @@ function renderChunk(
   layout: FieldLayout,
   image: HTMLImageElement,
   atlas: StasisData["atlas"],
-  pinnedHolder: number | null
+  options: ChunkRenderOptions
 ) {
   const canvas = view.canvas ?? document.createElement("canvas");
   if (!view.canvas) {
@@ -443,8 +444,29 @@ function renderChunk(
       const sourceY = atlasRow * atlas.tileHeight;
       const drawY = positioned.y - view.chunk.top;
       context.save();
-      context.globalAlpha = pinnedHolder !== null && positioned.cat.holder !== pinnedHolder ? NON_GROUP_ALPHA : 1;
+      const dimmed = options.pinnedHolder !== null && positioned.cat.holder !== options.pinnedHolder;
+      context.globalAlpha = dimmed ? NON_GROUP_ALPHA : 1;
+      if (options.groupHighlight) {
+        context.fillStyle = positioned.holderRunIndex % 2 === 0
+          ? GROUP_BACKDROP_LIGHT
+          : GROUP_BACKDROP_DARK;
+        context.fillRect(positioned.x - 2, drawY - 2, layout.tileWidth + 4, layout.tileHeight + 4);
+      }
       context.drawImage(image, sourceX, sourceY, atlas.tileWidth, atlas.tileHeight, positioned.x, drawY, layout.tileWidth, layout.tileHeight);
+      if (options.textOverlay) {
+        context.fillStyle = "rgb(211 231 235 / 86%)";
+        context.font = `600 ${Math.max(5, Math.min(7, layout.tileWidth / 5))}px ui-monospace, SFMono-Regular, monospace`;
+        context.textAlign = "left";
+        context.textBaseline = "top";
+        context.fillText(classificationOverlayLabel(positioned.cat), positioned.x + 1, drawY + 1);
+      }
+      if (options.rescueId) {
+        context.fillStyle = "rgb(186 214 221 / 78%)";
+        context.font = `600 ${Math.max(5, Math.min(7, layout.tileWidth / 5.2))}px ui-monospace, SFMono-Regular, monospace`;
+        context.textAlign = "right";
+        context.textBaseline = "bottom";
+        context.fillText(String(positioned.cat.rescueOrder), positioned.x + layout.tileWidth - 1, drawY + layout.tileHeight - 1);
+      }
       context.restore();
     }
   }
@@ -546,7 +568,13 @@ function renderPixelOutline(
   outline.style.top = `${position.y - marginY}px`;
 }
 
-function createContinuousRenderer(container: HTMLDivElement, data: StasisData, image: HTMLImageElement): ContinuousRenderer {
+function createContinuousRenderer(
+  container: HTMLDivElement,
+  data: StasisData,
+  image: HTMLImageElement,
+  overlayState: OverlayState,
+  bubble: HTMLDivElement
+): ContinuousRenderer {
   const width = Math.max(1, container.clientWidth);
   const layout = buildLayout(data, width);
   const snapshotTimestamp = Date.parse(data.snapshot.timestampIso) / 1000;
@@ -557,9 +585,6 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
 
   const chunkLayer = document.createElement("div");
   chunkLayer.className = "field-chunks";
-  const thresholdLayer = document.createElement("div");
-  thresholdLayer.className = "threshold-layer";
-  thresholdLayer.setAttribute("aria-hidden", "true");
   const inspection = createInspectionElements();
   const outlineSourceCanvas = document.createElement("canvas");
   stage.tabIndex = 0;
@@ -567,15 +592,6 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   stage.setAttribute("aria-label", "MoonCat dormancy field. Select a MoonCat to inspect it.");
   stage.setAttribute("aria-describedby", "inspection-annotation");
   inspection.annotation.id = "inspection-annotation";
-  const thresholdViews: ThresholdView[] = [];
-  for (const threshold of layout.thresholds) {
-    const marker = document.createElement("div");
-    marker.className = "threshold-marker";
-    marker.style.top = `${threshold.y}px`;
-    marker.innerHTML = `<span class="threshold-compact">${threshold.label}</span><span class="threshold-expanded">${threshold.label} years dormant · ${numberFormat.format(threshold.count)} cats</span>`;
-    thresholdLayer.append(marker);
-    thresholdViews.push({ marker, nearActivationZone: false });
-  }
 
   const views: ChunkView[] = layout.chunks.map((chunk) => {
     const element = document.createElement("div");
@@ -587,7 +603,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     return view;
   });
 
-  stage.append(chunkLayer, thresholdLayer, inspection.outline, inspection.annotation);
+  stage.append(chunkLayer, inspection.outline, inspection.annotation);
   container.replaceChildren(stage);
 
   let hoveredCat: LayoutCat | null = null;
@@ -596,11 +612,11 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   let pendingPointer: { id: number; x: number; y: number; moved: boolean } | null = null;
 
   const currentPinnedHolder = () => pinnedCat?.cat.holder ?? null;
+  const currentRenderOptions = (): ChunkRenderOptions => ({ ...overlayState, pinnedHolder: currentPinnedHolder() });
 
   const redrawAllocatedChunks = () => {
-    const pinnedHolder = currentPinnedHolder();
     for (const view of views) {
-      if (view.canvas) renderChunk(view, layout, image, data.atlas, pinnedHolder);
+      if (view.canvas) renderChunk(view, layout, image, data.atlas, currentRenderOptions());
     }
   };
 
@@ -689,12 +705,49 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     inspection.annotation.style.top = `${top}px`;
   };
 
+  let scrollAnchorCat: LayoutCat | null = null;
+  let scrolling = false;
+  let scrollStopTimer: number | null = null;
+  let lastPointerWasTouch = false;
+
+  const updateScrollAnchor = () => {
+    if (layout.cats.length === 0) {
+      scrollAnchorCat = null;
+      return;
+    }
+    const geometry = stageGeometry(stage, layout);
+    const bubbleBounds = bubble.getBoundingClientRect();
+    const targetY = (bubbleBounds.bottom - geometry.bounds.top) / geometry.scaleY;
+    let low = 0;
+    let high = layout.cats.length - 1;
+    let candidateIndex = layout.cats.length - 1;
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      if (layout.cats[middle].y + layout.tileHeight >= targetY) {
+        candidateIndex = middle;
+        high = middle - 1;
+      } else {
+        low = middle + 1;
+      }
+    }
+    scrollAnchorCat = layout.cats[candidateIndex];
+  };
+
+  const updateBubble = () => {
+    const displayedCat = scrolling
+      ? scrollAnchorCat
+      : (lastPointerWasTouch && pinnedCat) || (!lastPointerWasTouch && hoveredCat) || pinnedCat || scrollAnchorCat;
+    const label = displayedCat ? bandLabel(displayedCat.cat) : "4+ years";
+    if (bubble.textContent !== label) bubble.textContent = label;
+  };
+
   const updateHover = (event: PointerEvent) => {
     const point = pointForEvent(event);
     const nextCat = hitTest(layout, point.x, point.y);
     if (nextCat === hoveredCat) return;
     hoveredCat = nextCat;
     renderInspection();
+    updateBubble();
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -708,7 +761,10 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
       const point = pointForEvent(event);
       if (Math.hypot(point.x - pendingPointer.x, point.y - pendingPointer.y) > 8) pendingPointer.moved = true;
     }
-    if (event.pointerType !== "touch") updateHover(event);
+    if (event.pointerType !== "touch") {
+      lastPointerWasTouch = false;
+      updateHover(event);
+    }
   };
 
   const onPointerUp = (event: PointerEvent) => {
@@ -719,7 +775,9 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
       const nextPinnedCat = pinnedCat === nextCat ? null : nextCat;
       const pinChanged = setPinnedCat(nextPinnedCat);
       hoveredCat = nextCat;
+      lastPointerWasTouch = event.pointerType === "touch";
       renderInspection(pinChanged);
+      updateBubble();
     }
     pendingPointer = null;
   };
@@ -732,6 +790,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     if (!hoveredCat) return;
     hoveredCat = null;
     renderInspection();
+    updateBubble();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -739,6 +798,7 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     const pinChanged = setPinnedCat(null);
     hoveredCat = null;
     renderInspection(pinChanged);
+    updateBubble();
   };
 
   const isPinnedCatOnscreen = () => {
@@ -759,10 +819,21 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   };
 
   const onWindowScroll = () => {
-    if (!pinnedCat || isPinnedCatOnscreen()) return;
-    const pinChanged = setPinnedCat(null);
-    hoveredCat = null;
-    renderInspection(pinChanged);
+    scrolling = true;
+    updateScrollAnchor();
+    if (pinnedCat && !isPinnedCatOnscreen()) {
+      const pinChanged = setPinnedCat(null);
+      hoveredCat = null;
+      renderInspection(pinChanged);
+    }
+    updateBubble();
+    if (scrollStopTimer !== null) window.clearTimeout(scrollStopTimer);
+    scrollStopTimer = window.setTimeout(() => {
+      scrolling = false;
+      scrollStopTimer = null;
+      updateScrollAnchor();
+      updateBubble();
+    }, 120);
   };
 
   stage.addEventListener("pointerdown", onPointerDown);
@@ -772,6 +843,8 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   stage.addEventListener("pointerleave", onPointerLeave);
   stage.addEventListener("keydown", onKeyDown);
   window.addEventListener("scroll", onWindowScroll, { passive: true });
+  updateScrollAnchor();
+  updateBubble();
 
   const releaseChunk = (view: ChunkView) => {
     view.canvas?.remove();
@@ -782,44 +855,22 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
         for (const entry of entries) {
           const view = views.find((candidate) => candidate.element === entry.target);
           if (!view) continue;
-          if (entry.isIntersecting) renderChunk(view, layout, image, data.atlas, currentPinnedHolder());
+          if (entry.isIntersecting) renderChunk(view, layout, image, data.atlas, currentRenderOptions());
           else releaseChunk(view);
         }
       }, { rootMargin: CHUNK_ROOT_MARGIN })
     : null;
 
-  const thresholdObserver = "IntersectionObserver" in window
-    ? new IntersectionObserver((entries) => {
-        for (const entry of entries) {
-          const view = thresholdViews.find((candidate) => candidate.marker === entry.target);
-          if (view) view.nearActivationZone = entry.isIntersecting;
-        }
-
-        const activeView = thresholdViews
-          .filter((view) => view.nearActivationZone)
-          .sort((a, b) => {
-            const viewportCenter = window.innerHeight / 2;
-            const aDistance = Math.abs(a.marker.getBoundingClientRect().top - viewportCenter);
-            const bDistance = Math.abs(b.marker.getBoundingClientRect().top - viewportCenter);
-            return aDistance - bDistance;
-          })[0];
-        for (const view of thresholdViews) view.marker.classList.toggle("is-active", view === activeView);
-      }, { rootMargin: THRESHOLD_ROOT_MARGIN, threshold: 0 })
-    : null;
-
   if (chunkObserver) {
     for (const view of views) chunkObserver.observe(view.element);
   } else {
-    for (const view of views) renderChunk(view, layout, image, data.atlas, currentPinnedHolder());
-  }
-  if (thresholdObserver) {
-    for (const view of thresholdViews) thresholdObserver.observe(view.marker);
+    for (const view of views) renderChunk(view, layout, image, data.atlas, currentRenderOptions());
   }
 
   return {
     destroy: () => {
       chunkObserver?.disconnect();
-      thresholdObserver?.disconnect();
+      if (scrollStopTimer !== null) window.clearTimeout(scrollStopTimer);
       stage.removeEventListener("pointerdown", onPointerDown);
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerup", onPointerUp);
@@ -829,11 +880,22 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
       window.removeEventListener("scroll", onWindowScroll);
       for (const view of views) releaseChunk(view);
       container.replaceChildren();
-    }
+    },
+    redraw: redrawAllocatedChunks
   };
 }
 
 async function start() {
+  const siteHeader = document.querySelector<HTMLElement>("#site-header")!;
+  const menuToggle = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
+  const menu = document.querySelector<HTMLDivElement>("#site-menu")!;
+  const textOverlayToggle = document.querySelector<HTMLInputElement>("#text-overlay-toggle")!;
+  const groupHighlightToggle = document.querySelector<HTMLInputElement>("#group-highlight-toggle")!;
+  const rescueIdToggle = document.querySelector<HTMLInputElement>("#rescue-id-toggle")!;
+  if (!siteHeader || !menuToggle || !menu || !textOverlayToggle || !groupHighlightToggle || !rescueIdToggle) {
+    throw new Error("Stasis shell is missing its control elements.");
+  }
+
   const [response, image] = await Promise.all([fetch(DATA_URL), loadImage(ATLAS_URL)]);
   if (!response.ok) throw new Error(`Could not load ${DATA_URL} (${response.status}).`);
   const data = (await response.json()) as StasisData;
@@ -843,16 +905,51 @@ async function start() {
   if (data.cats.length !== data.cohort.catCount) throw new Error("Generated Stasis data has an incomplete cat cohort.");
 
   methodology.textContent = `Snapshot: finalized Ethereum mainnet block ${numberFormat.format(data.snapshot.blockNumber)}, ${formatSnapshot(data.snapshot)} UTC. Dormancy measures the holder address's last outgoing Ethereum L1 transaction; it is not proof of lost keys.`;
+  const overlayState: OverlayState = {
+    textOverlay: textOverlayToggle.checked,
+    groupHighlight: groupHighlightToggle.checked,
+    rescueId: rescueIdToggle.checked
+  };
   let renderer: ContinuousRenderer | null = null;
   let renderedWidth = 0;
+
+  const setMenuOpen = (open: boolean) => {
+    menu.hidden = !open;
+    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  };
+
+  menuToggle.addEventListener("click", () => setMenuOpen(menu.hidden));
+  document.addEventListener("pointerdown", (event) => {
+    if (!menu.hidden && !siteHeader.contains(event.target as Node)) setMenuOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      setMenuOpen(false);
+      menuToggle.focus();
+    }
+  });
 
   const render = () => {
     const width = Math.max(1, Math.round(field.clientWidth));
     if (renderer && width === renderedWidth) return;
     renderer?.destroy();
     renderedWidth = width;
-    renderer = createContinuousRenderer(field, data, image);
+    renderer = createContinuousRenderer(field, data, image, overlayState, sectionBubble);
   };
+
+  textOverlayToggle.addEventListener("change", () => {
+    overlayState.textOverlay = textOverlayToggle.checked;
+    renderer?.redraw();
+  });
+  groupHighlightToggle.addEventListener("change", () => {
+    overlayState.groupHighlight = groupHighlightToggle.checked;
+    renderer?.redraw();
+  });
+  rescueIdToggle.addEventListener("change", () => {
+    overlayState.rescueId = rescueIdToggle.checked;
+    renderer?.redraw();
+  });
 
   render();
   const resizeObserver = new ResizeObserver(() => render());

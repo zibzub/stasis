@@ -16,18 +16,27 @@ body {
   background: linear-gradient(180deg, #112534 0%, #0c1b27 26%, #09151f 54%, #06101a 76%, #02070c 100%);
 }
 
-.site-shell { width: 100%; margin: 0 auto; padding: 0 0 40px; }
+.site-shell { width: 100%; margin: 0 auto; padding: 0; }
 
-.topbar { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 20px 12px 22px; }
 h1, h2, h3, p { margin-top: 0; }
 h1 { margin: 0; color: #c9d9e1; font-size: 1.15rem; line-height: 1; letter-spacing: .08em; font-weight: 500; }
-.about { position: relative; color: #7f98a7; font-size: .7rem; }
-.about summary { cursor: pointer; list-style: none; letter-spacing: .1em; text-transform: uppercase; }
-.about summary::-webkit-details-marker { display: none; }
-.about summary::after { display: inline-block; margin-left: 7px; color: #a1b6c1; content: "+"; font-size: .85rem; }
-.about[open] summary::after { content: "–"; }
-.about-copy { position: absolute; z-index: 5; top: 26px; right: 0; width: min(390px, calc(100vw - 24px)); padding: 14px 16px; border: 1px solid rgb(142 176 191 / 22%); background: rgb(5 14 21 / 94%); box-shadow: 0 12px 30px rgb(0 0 0 / 24%); color: #a4b8c2; line-height: 1.55; }
+.topbar { display: flex; align-items: baseline; justify-content: space-between; padding: 20px 12px 22px; border-bottom: 1px solid rgb(143 178 194 / 18%); background: rgb(7 17 26 / 88%); }
+.floating-controls { position: fixed; z-index: 21; top: 8px; right: 12px; }
+.menu-button { display: inline-grid; width: 44px; height: 44px; place-items: center; margin-left: auto; border: 1px solid rgb(157 195 207 / 30%); border-radius: 50%; background: transparent; color: #b6cbd3; cursor: pointer; font-size: 1.3rem; line-height: 1; }
+.menu-button:focus-visible { outline: 1px solid rgb(183 215 224 / 70%); outline-offset: 3px; }
+.menu-panel { position: absolute; z-index: 22; top: 52px; right: 0; width: min(300px, calc(100vw - 24px)); padding: 8px; border: 1px solid rgb(142 176 191 / 24%); background: rgb(5 14 21 / 96%); box-shadow: 0 12px 30px rgb(0 0 0 / 28%); color: #a4b8c2; }
+.menu-panel[hidden] { display: none; }
+.menu-option { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 10px 8px; color: #b0c3cc; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; }
+.menu-option + .menu-option { border-top: 1px solid rgb(142 176 191 / 10%); }
+.menu-option input { width: 16px; height: 16px; margin: 0; accent-color: #9cc8d0; cursor: pointer; }
+.menu-about { margin-top: 6px; border-top: 1px solid rgb(142 176 191 / 16%); padding: 10px 8px 4px; font-size: .68rem; }
+.menu-about summary { cursor: pointer; list-style: none; color: #9eb4be; letter-spacing: .08em; text-transform: uppercase; }
+.menu-about summary::-webkit-details-marker { display: none; }
+.menu-about summary::after { display: inline-block; margin-left: 7px; color: #a1b6c1; content: "+"; font-size: .85rem; }
+.menu-about[open] summary::after { content: "–"; }
+.about-copy { padding: 12px 0 2px; color: #a4b8c2; line-height: 1.55; }
 .about-copy p:last-child { margin-bottom: 0; color: #748c9b; }
+.section-bubble { position: fixed; z-index: 20; top: 8px; left: 50%; display: inline-flex; min-width: 112px; min-height: 44px; align-items: center; justify-content: center; padding: 10px 18px; border: 1px solid rgb(160 198 208 / 42%); border-radius: 999px; background: rgb(6 17 25 / 94%); color: #c3d9df; font-size: 1.1rem; line-height: 1.1; letter-spacing: .08em; text-align: center; pointer-events: none; transform: translateX(-50%); }
 
 .field { overflow: visible; }
 .band-field { display: grid; gap: 0; }
@@ -36,28 +45,19 @@ h1 { margin: 0; color: #c9d9e1; font-size: 1.15rem; line-height: 1; letter-spaci
 .field-chunks { position: absolute; inset: 0; z-index: 0; }
 .field-chunk { position: absolute; right: 0; left: 0; overflow: hidden; }
 .chunk-canvas { display: block; width: 100%; }
-.threshold-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .continuous-stage:focus-visible { outline: 1px solid rgb(183 215 224 / 42%); outline-offset: -1px; }
 .inspection-outline { position: absolute; z-index: 2; display: block; pointer-events: none; }
 .inspection-annotation { position: absolute; z-index: 3; display: grid; gap: 3px; max-width: calc(100% - 16px); padding: 9px 11px; border: 1px solid rgb(157 195 207 / 28%); background: rgb(4 13 20 / 94%); box-shadow: 0 9px 24px rgb(0 0 0 / 24%); color: #b0c3cc; font-size: .68rem; line-height: 1.35; letter-spacing: .02em; pointer-events: none; }
 .inspection-annotation[hidden], .inspection-outline[hidden] { display: none; }
 .inspection-title { color: #d4e4e9; font-weight: 600; }
 .inspection-tags { color: #7f9aa6; font-size: .6rem; letter-spacing: .05em; text-transform: uppercase; }
-.threshold-marker { position: absolute; right: 0; left: 0; height: 1px; border-top: 1px solid rgb(143 178 194 / 13%); opacity: .7; transition: border-color .25s ease, opacity .25s ease, box-shadow .25s ease; }
-.threshold-marker span { position: absolute; top: -9px; right: 4px; padding-left: 5px; background: rgb(7 17 26 / 42%); color: rgb(137 164 175 / 65%); font-size: .55rem; letter-spacing: .08em; transition: color .25s ease, background-color .25s ease, opacity .25s ease; }
-.threshold-expanded { opacity: 0; }
-.threshold-marker.is-active { border-top-color: rgb(183 215 224 / 62%); box-shadow: 0 0 12px rgb(149 198 211 / 18%); opacity: 1; }
-.threshold-marker.is-active span { background: rgb(7 17 26 / 76%); color: rgb(204 228 233 / 92%); }
-.threshold-marker.is-active .threshold-compact { opacity: 0; }
-.threshold-marker.is-active .threshold-expanded { opacity: 1; }
-.footer-note { padding: 28px 12px 0; color: #526d7c; font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; }
 .load-error { padding: 28px; color: #ffb3a7; }
 
 @media (min-width: 700px) {
-  .topbar { padding: 28px 28px 30px; }
+  .topbar { padding-right: 28px; padding-left: 28px; }
+  .floating-controls { right: 28px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
-  .threshold-marker, .threshold-marker span { transition: none; }
 }
