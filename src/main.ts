@@ -889,10 +889,10 @@ async function start() {
   const siteHeader = document.querySelector<HTMLElement>("#site-header")!;
   const menuToggle = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
   const menu = document.querySelector<HTMLDivElement>("#site-menu")!;
-  const textOverlayToggle = document.querySelector<HTMLInputElement>("#text-overlay-toggle")!;
-  const groupHighlightToggle = document.querySelector<HTMLInputElement>("#group-highlight-toggle")!;
-  const rescueIdToggle = document.querySelector<HTMLInputElement>("#rescue-id-toggle")!;
-  if (!siteHeader || !menuToggle || !menu || !textOverlayToggle || !groupHighlightToggle || !rescueIdToggle) {
+  const walletHighlightToggle = document.querySelector<HTMLButtonElement>("#wallet-highlight-toggle")!;
+  const rescueYearToggle = document.querySelector<HTMLButtonElement>("#rescue-year-toggle")!;
+  const rescueIdToggle = document.querySelector<HTMLButtonElement>("#rescue-id-toggle")!;
+  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle) {
     throw new Error("Stasis shell is missing its control elements.");
   }
 
@@ -906,9 +906,9 @@ async function start() {
 
   methodology.textContent = `Snapshot: finalized Ethereum mainnet block ${numberFormat.format(data.snapshot.blockNumber)}, ${formatSnapshot(data.snapshot)} UTC. Dormancy measures the holder address's last outgoing Ethereum L1 transaction; it is not proof of lost keys.`;
   const overlayState: OverlayState = {
-    textOverlay: textOverlayToggle.checked,
-    groupHighlight: groupHighlightToggle.checked,
-    rescueId: rescueIdToggle.checked
+    textOverlay: rescueYearToggle.getAttribute("aria-pressed") === "true",
+    groupHighlight: walletHighlightToggle.getAttribute("aria-pressed") === "true",
+    rescueId: rescueIdToggle.getAttribute("aria-pressed") === "true"
   };
   let renderer: ContinuousRenderer | null = null;
   let renderedWidth = 0;
@@ -938,18 +938,16 @@ async function start() {
     renderer = createContinuousRenderer(field, data, image, overlayState, sectionBubble);
   };
 
-  textOverlayToggle.addEventListener("change", () => {
-    overlayState.textOverlay = textOverlayToggle.checked;
+  const toggleOverlay = (button: HTMLButtonElement, key: keyof OverlayState) => {
+    const nextValue = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", String(nextValue));
+    overlayState[key] = nextValue;
     renderer?.redraw();
-  });
-  groupHighlightToggle.addEventListener("change", () => {
-    overlayState.groupHighlight = groupHighlightToggle.checked;
-    renderer?.redraw();
-  });
-  rescueIdToggle.addEventListener("change", () => {
-    overlayState.rescueId = rescueIdToggle.checked;
-    renderer?.redraw();
-  });
+  };
+
+  walletHighlightToggle.addEventListener("click", () => toggleOverlay(walletHighlightToggle, "groupHighlight"));
+  rescueYearToggle.addEventListener("click", () => toggleOverlay(rescueYearToggle, "textOverlay"));
+  rescueIdToggle.addEventListener("click", () => toggleOverlay(rescueIdToggle, "rescueId"));
 
   render();
   const resizeObserver = new ResizeObserver(() => render());

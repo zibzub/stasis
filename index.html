@@ -16,18 +16,18 @@
           <span aria-hidden="true">☰</span>
         </button>
         <div class="menu-panel" id="site-menu" hidden>
-          <label class="menu-option">
-            <span>Text overlay</span>
-            <input id="text-overlay-toggle" type="checkbox" />
-          </label>
-          <label class="menu-option">
-            <span>Group highlight</span>
-            <input id="group-highlight-toggle" type="checkbox" />
-          </label>
-          <label class="menu-option">
-            <span>Rescue ID</span>
-            <input id="rescue-id-toggle" type="checkbox" />
-          </label>
+          <button class="menu-option" id="wallet-highlight-toggle" type="button" aria-pressed="false">
+            <span>Wallet highlight</span>
+            <span class="toggle-indicator" aria-hidden="true"></span>
+          </button>
+          <button class="menu-option" id="rescue-year-toggle" type="button" aria-pressed="false">
+            <span>Show rescue year</span>
+            <span class="toggle-indicator" aria-hidden="true"></span>
+          </button>
+          <button class="menu-option" id="rescue-id-toggle" type="button" aria-pressed="false">
+            <span>Show rescue ID</span>
+            <span class="toggle-indicator" aria-hidden="true"></span>
+          </button>
           <details class="menu-about">
             <summary>About this field</summary>
             <div class="about-copy">
