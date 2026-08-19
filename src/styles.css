@@ -37,6 +37,12 @@ h1 { margin: 0; color: #c9d9e1; font-size: 1.15rem; line-height: 1; letter-spaci
 .field-chunk { position: absolute; right: 0; left: 0; overflow: hidden; }
 .chunk-canvas { display: block; width: 100%; }
 .threshold-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.continuous-stage:focus-visible { outline: 1px solid rgb(183 215 224 / 42%); outline-offset: -1px; }
+.inspection-outline { position: absolute; z-index: 2; display: block; pointer-events: none; }
+.inspection-annotation { position: absolute; z-index: 3; display: grid; gap: 3px; max-width: calc(100% - 16px); padding: 9px 11px; border: 1px solid rgb(157 195 207 / 28%); background: rgb(4 13 20 / 94%); box-shadow: 0 9px 24px rgb(0 0 0 / 24%); color: #b0c3cc; font-size: .68rem; line-height: 1.35; letter-spacing: .02em; pointer-events: none; }
+.inspection-annotation[hidden], .inspection-outline[hidden] { display: none; }
+.inspection-title { color: #d4e4e9; font-weight: 600; }
+.inspection-tags { color: #7f9aa6; font-size: .6rem; letter-spacing: .05em; text-transform: uppercase; }
 .threshold-marker { position: absolute; right: 0; left: 0; height: 1px; border-top: 1px solid rgb(143 178 194 / 13%); opacity: .7; transition: border-color .25s ease, opacity .25s ease, box-shadow .25s ease; }
 .threshold-marker span { position: absolute; top: -9px; right: 4px; padding-left: 5px; background: rgb(7 17 26 / 42%); color: rgb(137 164 175 / 65%); font-size: .55rem; letter-spacing: .08em; transition: color .25s ease, background-color .25s ease, opacity .25s ease; }
 .threshold-expanded { opacity: 0; }

@@ -29,9 +29,9 @@ The generated artifact keeps holder records separate from cat records: cats refe
 ## Architecture
 
 - `scripts/build-stasis-data.mjs` is the deterministic source-to-presentation pipeline and local atlas sync.
-- `src/main.ts` loads only the generated JSON and local atlas, builds one exact-age-sorted logical layout, interpolates settling continuously from loose to regular, applies deterministic age-decaying positional disorder that reaches zero by 8+ years, and crops upright sprites into bounded Canvas 2D chunks. Chunks are allocated near the viewport and released when far away; row boundaries are chosen so sprites do not cross chunk seams.
+- `src/main.ts` loads only the generated JSON and local atlas, builds one exact-age-sorted logical layout, interpolates settling continuously from loose to regular, applies deterministic age-decaying positional disorder that reaches zero by 8+ years, and crops upright sprites into bounded Canvas 2D chunks. A single stage-level pointer listener uses inverse CSS/layout coordinate mappings for desktop hover and mobile tap inspection, presenting one anchored metadata annotation and a reusable alpha-derived pixel outline without creating per-cat DOM nodes or a redraw loop. Chunks are allocated near the viewport and released when far away; row boundaries are chosen so sprites do not cross chunk seams.
 - `src/styles.css` owns the mobile-first page shell, document-wide cooling gradient, and faint 5+/6+/7+/8+/9+ threshold overlays that briefly clarify when they cross the viewport activation zone. No framework or interaction library is used.
 
 ## Deliberate v1 exclusions
 
-There is no animation, motion, physics, parallax, gas-to-solid treatment, cohort toggle, highlight, name or rescue-order label, search, routing, hover state, detail panel, wallet connection, live RPC/API call, or 2–4-year/never-sent cohort. Browser/headless visual testing is intentionally not part of this prototype; inspect the rendered field manually after starting Vite.
+There is no animation, motion, physics, parallax, gas-to-solid treatment, cohort toggle, same-holder group highlighting, name label, search, routing, detail panel, wallet connection, live RPC/API call, or 2–4-year/never-sent cohort. Browser/headless visual testing is intentionally not part of this prototype; inspect the rendered field manually after starting Vite.

@@ -93,6 +93,17 @@ interface ChunkView {
   canvas: HTMLCanvasElement | null;
 }
 
+interface InspectionElements {
+  outline: HTMLCanvasElement;
+  annotation: HTMLDivElement;
+}
+
+interface StageGeometry {
+  bounds: DOMRect;
+  scaleX: number;
+  scaleY: number;
+}
+
 interface ThresholdView {
   marker: HTMLDivElement;
   nearActivationZone: boolean;
@@ -116,9 +127,10 @@ const methodology = document.querySelector<HTMLParagraphElement>("#methodology")
 if (!field || !methodology) throw new Error("Stasis shell is missing its field elements.");
 
 const numberFormat = new Intl.NumberFormat("en-US");
+const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 
 function formatSnapshot(snapshot: Snapshot) {
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(snapshot.timestampIso));
+  return dateFormat.format(new Date(snapshot.timestampIso));
 }
 
 function loadImage(url: string) {
@@ -141,6 +153,59 @@ function clamp(value: number, min: number, max: number) {
 
 function ageYears(cat: StasisCat, snapshotTimestamp: number) {
   return Math.max(MIN_AGE_YEARS, (snapshotTimestamp - cat.lastOutgoingTimestamp) / YEAR_SECONDS);
+}
+
+function formatAge(age: number) {
+  return `${age.toFixed(2).replace(/\.?(0+)$/, "")} years`;
+}
+
+function classificationTags(cat: StasisCat) {
+  const tags: string[] = [];
+  if (cat.genesis) tags.push("Genesis");
+  if (cat.isDay1) tags.push("Day 1");
+  if (cat.isDay2) tags.push("Day 2");
+  if (!cat.isDay1 && !cat.isDay2 && cat.isWeek1) tags.push("Week 1");
+  tags.push(`Rescued ${cat.rescueYear}`);
+  return tags;
+}
+
+function stageGeometry(stage: HTMLDivElement, layout: FieldLayout): StageGeometry {
+  const bounds = stage.getBoundingClientRect();
+  return {
+    bounds,
+    scaleX: Math.max(1, bounds.width) / Math.max(1, layout.width),
+    scaleY: Math.max(1, bounds.height) / Math.max(1, layout.height)
+  };
+}
+
+function layoutToStagePoint(geometry: StageGeometry, x: number, y: number) {
+  return { x: x * geometry.scaleX, y: y * geometry.scaleY };
+}
+
+function hitTest(layout: FieldLayout, x: number, y: number) {
+  let low = 0;
+  let high = layout.rows.length - 1;
+  let rowIndex = 0;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    if (layout.rows[middle].top <= y) {
+      rowIndex = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+
+  for (let candidateRow = Math.max(0, rowIndex - 1); candidateRow <= Math.min(layout.rows.length - 1, rowIndex + 1); candidateRow += 1) {
+    const row = layout.rows[candidateRow];
+    for (let catIndex = row.catStart; catIndex < row.catEnd; catIndex += 1) {
+      const positioned = layout.cats[catIndex];
+      if (x >= positioned.x && x <= positioned.x + layout.tileWidth && y >= positioned.y && y <= positioned.y + layout.tileHeight) {
+        return positioned;
+      }
+    }
+  }
+  return null;
 }
 
 function settlingForAge(age: number, oldestAge: number): SettlingProfile {
@@ -291,9 +356,101 @@ function renderChunk(view: ChunkView, layout: FieldLayout, image: HTMLImageEleme
   view.element.append(canvas);
 }
 
+function createInspectionElements(): InspectionElements {
+  const outline = document.createElement("canvas");
+  outline.className = "inspection-outline";
+  outline.setAttribute("aria-hidden", "true");
+  outline.hidden = true;
+
+  const annotation = document.createElement("div");
+  annotation.className = "inspection-annotation";
+  annotation.setAttribute("role", "status");
+  annotation.setAttribute("aria-live", "polite");
+  annotation.hidden = true;
+  return { outline, annotation };
+}
+
+function renderPixelOutline(
+  outline: HTMLCanvasElement,
+  sourceCanvas: HTMLCanvasElement,
+  image: HTMLImageElement,
+  atlas: StasisData["atlas"],
+  layout: FieldLayout,
+  geometry: StageGeometry,
+  positioned: LayoutCat
+) {
+  const cat = positioned.cat;
+  const sourceWidth = atlas.tileWidth + 2;
+  const sourceHeight = atlas.tileHeight + 2;
+  const sourceContext = sourceCanvas.getContext("2d");
+  const outlineContext = outline.getContext("2d");
+  if (!sourceContext || !outlineContext) throw new Error("Canvas 2D context is unavailable.");
+
+  const atlasColumn = cat.rescueOrder % atlas.columns;
+  const atlasRow = Math.floor(cat.rescueOrder / atlas.columns);
+  sourceCanvas.width = sourceWidth;
+  sourceCanvas.height = sourceHeight;
+  sourceContext.setTransform(1, 0, 0, 1, 0, 0);
+  sourceContext.imageSmoothingEnabled = false;
+  sourceContext.clearRect(0, 0, sourceWidth, sourceHeight);
+  sourceContext.drawImage(
+    image,
+    atlasColumn * atlas.tileWidth,
+    atlasRow * atlas.tileHeight,
+    atlas.tileWidth,
+    atlas.tileHeight,
+    1,
+    1,
+    atlas.tileWidth,
+    atlas.tileHeight
+  );
+
+  const sourceData = sourceContext.getImageData(0, 0, sourceWidth, sourceHeight);
+  const outlineData = sourceContext.createImageData(sourceWidth, sourceHeight);
+  const outlineColor = [194, 226, 232, 208];
+  for (let y = 1; y < sourceHeight - 1; y += 1) {
+    for (let x = 1; x < sourceWidth - 1; x += 1) {
+      const sourceAlpha = sourceData.data[(y * sourceWidth + x) * 4 + 3];
+      if (sourceAlpha === 0) continue;
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          if (offsetX === 0 && offsetY === 0) continue;
+          const targetX = x + offsetX;
+          const targetY = y + offsetY;
+          const targetIndex = (targetY * sourceWidth + targetX) * 4;
+          if (sourceData.data[targetIndex + 3] !== 0) continue;
+          outlineData.data[targetIndex] = outlineColor[0];
+          outlineData.data[targetIndex + 1] = outlineColor[1];
+          outlineData.data[targetIndex + 2] = outlineColor[2];
+          outlineData.data[targetIndex + 3] = outlineColor[3];
+        }
+      }
+    }
+  }
+  sourceContext.clearRect(0, 0, sourceWidth, sourceHeight);
+  sourceContext.putImageData(outlineData, 0, 0);
+
+  const marginX = (layout.tileWidth / atlas.tileWidth) * geometry.scaleX;
+  const marginY = (layout.tileHeight / atlas.tileHeight) * geometry.scaleY;
+  const displayWidth = layout.tileWidth * geometry.scaleX + marginX * 2;
+  const displayHeight = layout.tileHeight * geometry.scaleY + marginY * 2;
+  outline.width = Math.ceil(displayWidth * layout.dpr);
+  outline.height = Math.ceil(displayHeight * layout.dpr);
+  outline.style.width = `${displayWidth}px`;
+  outline.style.height = `${displayHeight}px`;
+  outlineContext.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+  outlineContext.imageSmoothingEnabled = false;
+  outlineContext.clearRect(0, 0, displayWidth, displayHeight);
+  outlineContext.drawImage(sourceCanvas, 0, 0, sourceWidth, sourceHeight, 0, 0, displayWidth, displayHeight);
+  const position = layoutToStagePoint(geometry, positioned.x, positioned.y);
+  outline.style.left = `${position.x - marginX}px`;
+  outline.style.top = `${position.y - marginY}px`;
+}
+
 function createContinuousRenderer(container: HTMLDivElement, data: StasisData, image: HTMLImageElement): ContinuousRenderer {
   const width = Math.max(1, container.clientWidth);
   const layout = buildLayout(data, width);
+  const snapshotTimestamp = Date.parse(data.snapshot.timestampIso) / 1000;
   const stage = document.createElement("div");
   stage.className = "continuous-stage";
   stage.style.height = `${layout.height}px`;
@@ -303,6 +460,13 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
   const thresholdLayer = document.createElement("div");
   thresholdLayer.className = "threshold-layer";
   thresholdLayer.setAttribute("aria-hidden", "true");
+  const inspection = createInspectionElements();
+  const outlineSourceCanvas = document.createElement("canvas");
+  stage.tabIndex = 0;
+  stage.setAttribute("role", "group");
+  stage.setAttribute("aria-label", "MoonCat dormancy field. Select a MoonCat to inspect it.");
+  stage.setAttribute("aria-describedby", "inspection-annotation");
+  inspection.annotation.id = "inspection-annotation";
   const thresholdViews: ThresholdView[] = [];
   for (const threshold of layout.thresholds) {
     const marker = document.createElement("div");
@@ -323,8 +487,134 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     return view;
   });
 
-  stage.append(chunkLayer, thresholdLayer);
+  stage.append(chunkLayer, thresholdLayer, inspection.outline, inspection.annotation);
   container.replaceChildren(stage);
+
+  let hoveredCat: LayoutCat | null = null;
+  let pinnedCat: LayoutCat | null = null;
+  let activeCat: LayoutCat | null = null;
+  let pendingPointer: { id: number; x: number; y: number; moved: boolean } | null = null;
+
+  const pointForEvent = (event: PointerEvent) => {
+    const geometry = stageGeometry(stage, layout);
+    return {
+      x: (event.clientX - geometry.bounds.left) / geometry.scaleX,
+      y: (event.clientY - geometry.bounds.top) / geometry.scaleY
+    };
+  };
+
+  const renderInspection = () => {
+    const nextCat = pinnedCat ?? hoveredCat;
+    if (nextCat === activeCat) return;
+    activeCat = nextCat;
+    if (!activeCat) {
+      inspection.outline.hidden = true;
+      inspection.annotation.hidden = true;
+      inspection.annotation.replaceChildren();
+      return;
+    }
+
+    const age = ageYears(activeCat.cat, snapshotTimestamp);
+    const tags = classificationTags(activeCat.cat);
+    const title = document.createElement("strong");
+    title.className = "inspection-title";
+    title.textContent = String(activeCat.cat.rescueOrder);
+    const ageLine = document.createElement("span");
+    ageLine.textContent = `${formatAge(age)} dormant`;
+    const outgoingLine = document.createElement("span");
+    outgoingLine.textContent = `Last outgoing ${dateFormat.format(new Date(activeCat.cat.lastOutgoingTimestamp * 1000))}`;
+    const tagsLine = document.createElement("span");
+    tagsLine.className = "inspection-tags";
+    tagsLine.textContent = tags.join(" · ");
+    inspection.annotation.replaceChildren(title, ageLine, outgoingLine, tagsLine);
+    inspection.annotation.hidden = false;
+
+    const geometry = stageGeometry(stage, layout);
+    inspection.outline.hidden = false;
+    renderPixelOutline(inspection.outline, outlineSourceCanvas, image, data.atlas, layout, geometry, activeCat);
+
+    const margin = 8;
+    const catPosition = layoutToStagePoint(geometry, activeCat.x, activeCat.y);
+    const catWidth = layout.tileWidth * geometry.scaleX;
+    const catHeight = layout.tileHeight * geometry.scaleY;
+    const stageWidth = geometry.bounds.width;
+    const stageHeight = geometry.bounds.height;
+    const annotationWidth = Math.min(240, stageWidth - margin * 2);
+    inspection.annotation.style.width = `${annotationWidth}px`;
+    const viewportTop = -geometry.bounds.top + margin;
+    const viewportBottom = -geometry.bounds.top + window.innerHeight - inspection.annotation.offsetHeight - margin;
+    const aboveTop = catPosition.y - inspection.annotation.offsetHeight - margin;
+    const belowTop = catPosition.y + catHeight + margin;
+    let top = aboveTop >= viewportTop ? aboveTop : belowTop;
+    if (top > viewportBottom) top = aboveTop;
+    inspection.annotation.style.top = `${clamp(top, margin, Math.max(margin, stageHeight - inspection.annotation.offsetHeight - margin))}px`;
+
+    const rightTop = catPosition.x + catWidth + margin;
+    const leftTop = catPosition.x - annotationWidth - margin;
+    const maxLeft = Math.max(margin, stageWidth - annotationWidth - margin);
+    const left = rightTop + annotationWidth <= stageWidth - margin
+      ? rightTop
+      : clamp(leftTop, margin, maxLeft);
+    inspection.annotation.style.left = `${left}px`;
+  };
+
+  const updateHover = (event: PointerEvent) => {
+    const point = pointForEvent(event);
+    const nextCat = hitTest(layout, point.x, point.y);
+    if (nextCat === hoveredCat) return;
+    hoveredCat = nextCat;
+    renderInspection();
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    const point = pointForEvent(event);
+    pendingPointer = { id: event.pointerId, x: point.x, y: point.y, moved: false };
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    if (pendingPointer?.id === event.pointerId) {
+      const point = pointForEvent(event);
+      if (Math.hypot(point.x - pendingPointer.x, point.y - pendingPointer.y) > 8) pendingPointer.moved = true;
+    }
+    if (event.pointerType !== "touch") updateHover(event);
+  };
+
+  const onPointerUp = (event: PointerEvent) => {
+    if (pendingPointer?.id !== event.pointerId) return;
+    const point = pointForEvent(event);
+    if (!pendingPointer.moved) {
+      const nextCat = hitTest(layout, point.x, point.y);
+      pinnedCat = nextCat;
+      hoveredCat = nextCat;
+      renderInspection();
+    }
+    pendingPointer = null;
+  };
+
+  const onPointerCancel = () => {
+    pendingPointer = null;
+  };
+
+  const onPointerLeave = () => {
+    if (!hoveredCat) return;
+    hoveredCat = null;
+    renderInspection();
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    pinnedCat = null;
+    hoveredCat = null;
+    renderInspection();
+  };
+
+  stage.addEventListener("pointerdown", onPointerDown);
+  stage.addEventListener("pointermove", onPointerMove);
+  stage.addEventListener("pointerup", onPointerUp);
+  stage.addEventListener("pointercancel", onPointerCancel);
+  stage.addEventListener("pointerleave", onPointerLeave);
+  stage.addEventListener("keydown", onKeyDown);
 
   const releaseChunk = (view: ChunkView) => {
     view.canvas?.remove();
@@ -373,6 +663,12 @@ function createContinuousRenderer(container: HTMLDivElement, data: StasisData, i
     destroy: () => {
       chunkObserver?.disconnect();
       thresholdObserver?.disconnect();
+      stage.removeEventListener("pointerdown", onPointerDown);
+      stage.removeEventListener("pointermove", onPointerMove);
+      stage.removeEventListener("pointerup", onPointerUp);
+      stage.removeEventListener("pointercancel", onPointerCancel);
+      stage.removeEventListener("pointerleave", onPointerLeave);
+      stage.removeEventListener("keydown", onKeyDown);
       for (const view of views) releaseChunk(view);
       container.replaceChildren();
     }
