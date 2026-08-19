@@ -290,12 +290,15 @@ h1 {
 }
 
 @media (min-width: 700px) {
+  .site-shell {
+    max-width: 1000px;
+  }
   .topbar {
     padding-right: 28px;
     padding-left: 28px;
   }
   .floating-controls {
-    right: 28px;
+    right: max(28px, calc((100vw - 1000px) / 2 + 28px));
   }
 }
 
