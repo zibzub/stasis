@@ -904,7 +904,7 @@ async function start() {
   }
   if (data.cats.length !== data.cohort.catCount) throw new Error("Generated Stasis data has an incomplete cat cohort.");
 
-  methodology.textContent = `Snapshot: finalized Ethereum mainnet block ${numberFormat.format(data.snapshot.blockNumber)}, ${formatSnapshot(data.snapshot)} UTC. Dormancy measures the holder address's last outgoing Ethereum L1 transaction; it is not proof of lost keys.`;
+  methodology.textContent = `Snapshot: finalized Ethereum mainnet block ${numberFormat.format(data.snapshot.blockNumber)}, ${formatSnapshot(data.snapshot)} UTC.`;
   const overlayState: OverlayState = {
     textOverlay: rescueYearToggle.getAttribute("aria-pressed") === "true",
     groupHighlight: walletHighlightToggle.getAttribute("aria-pressed") === "true",
