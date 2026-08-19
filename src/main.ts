@@ -117,6 +117,7 @@ interface ChunkRenderOptions extends OverlayState {
 interface ContinuousRenderer {
   destroy: () => void;
   redraw: () => void;
+  setAgeBucketOutline: (visible: boolean) => void;
 }
 
 const ATLAS_URL = "/img/allcats.png";
@@ -129,6 +130,8 @@ const CHUNK_ROOT_MARGIN = "1400px 0px";
 const NON_GROUP_ALPHA = 0.4;
 const GROUP_BACKDROP_LIGHT = "rgb(159 219 223 / 34%)";
 const GROUP_BACKDROP_DARK = "rgb(0 4 9 / 58%)";
+const AGE_BUCKET_KEYS: BandKey[] = ["4-5y", "5-6y", "6-7y", "7-8y", "8-9y", "9y-plus"];
+const SVG_NS = "http://www.w3.org/2000/svg";
 const field = document.querySelector<HTMLDivElement>("#band-field")!;
 const methodology = document.querySelector<HTMLParagraphElement>("#methodology")!;
 const sectionBubble = document.querySelector<HTMLDivElement>("#section-bubble")!;
@@ -413,6 +416,80 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
   };
 }
 
+function ageBucketPath(layout: FieldLayout, band: BandKey) {
+  const outlinePadding = 4;
+  const fieldPadding = layout.width < 600 ? 4 : 12;
+  const spans: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+  for (let rowIndex = 0; rowIndex < layout.rows.length; rowIndex += 1) {
+    const row = layout.rows[rowIndex];
+    let firstBandCat = -1;
+    let lastBandCat = -1;
+    for (let catIndex = row.catStart; catIndex < row.catEnd; catIndex += 1) {
+      if (layout.cats[catIndex].cat.band !== band) continue;
+      if (firstBandCat < 0) firstBandCat = catIndex;
+      lastBandCat = catIndex;
+    }
+    if (firstBandCat < 0 || lastBandCat < 0) continue;
+
+    const previousRow = layout.rows[rowIndex - 1];
+    const nextRow = layout.rows[rowIndex + 1];
+    const top = previousRow
+      ? (previousRow.top + layout.tileHeight + row.top) / 2
+      : Math.max(0, row.top - outlinePadding);
+    const bottom = nextRow
+      ? (row.top + layout.tileHeight + nextRow.top) / 2
+      : Math.min(layout.height, row.top + layout.tileHeight + outlinePadding);
+    const firstPositioned = layout.cats[firstBandCat];
+    const lastPositioned = layout.cats[lastBandCat];
+    const left = firstBandCat === row.catStart
+      ? fieldPadding
+      : (layout.cats[firstBandCat - 1].x + layout.tileWidth + firstPositioned.x) / 2;
+    const right = lastBandCat === row.catEnd - 1
+      ? layout.width - fieldPadding
+      : (lastPositioned.x + layout.tileWidth + layout.cats[lastBandCat + 1].x) / 2;
+    spans.push({
+      left: Math.max(0, left),
+      right: Math.min(layout.width, right),
+      top,
+      bottom
+    });
+  }
+  if (spans.length === 0) return "";
+
+  const point = (x: number, y: number) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+  const first = spans[0];
+  const last = spans[spans.length - 1];
+  const commands = [`M ${point(first.left, first.top)}`, `L ${point(first.right, first.top)}`, `L ${point(first.right, first.bottom)}`];
+  for (let spanIndex = 1; spanIndex < spans.length; spanIndex += 1) {
+    const previous = spans[spanIndex - 1];
+    const span = spans[spanIndex];
+    commands.push(`L ${point(previous.right, span.top)}`, `L ${point(span.right, span.top)}`, `L ${point(span.right, span.bottom)}`);
+  }
+  commands.push(`L ${point(last.left, last.bottom)}`, `L ${point(last.left, last.top)}`);
+  for (let spanIndex = spans.length - 2; spanIndex >= 0; spanIndex -= 1) {
+    const previous = spans[spanIndex];
+    const span = spans[spanIndex + 1];
+    commands.push(`L ${point(span.left, previous.bottom)}`, `L ${point(previous.left, previous.bottom)}`, `L ${point(previous.left, previous.top)}`);
+  }
+  commands.push("Z");
+  return commands.join(" ");
+}
+
+function createAgeBucketOverlay(layout: FieldLayout) {
+  const overlay = document.createElementNS(SVG_NS, "svg");
+  overlay.classList.add("age-bucket-overlay");
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+  overlay.setAttribute("preserveAspectRatio", "none");
+  overlay.setAttribute("hidden", "");
+  for (const band of AGE_BUCKET_KEYS) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", ageBucketPath(layout, band));
+    overlay.append(path);
+  }
+  return overlay;
+}
+
 function renderChunk(
   view: ChunkView,
   layout: FieldLayout,
@@ -585,6 +662,7 @@ function createContinuousRenderer(
 
   const chunkLayer = document.createElement("div");
   chunkLayer.className = "field-chunks";
+  const ageBucketOverlay = createAgeBucketOverlay(layout);
   const inspection = createInspectionElements();
   const outlineSourceCanvas = document.createElement("canvas");
   stage.tabIndex = 0;
@@ -603,7 +681,7 @@ function createContinuousRenderer(
     return view;
   });
 
-  stage.append(chunkLayer, inspection.outline, inspection.annotation);
+  stage.append(chunkLayer, ageBucketOverlay, inspection.outline, inspection.annotation);
   container.replaceChildren(stage);
 
   let hoveredCat: LayoutCat | null = null;
@@ -881,7 +959,10 @@ function createContinuousRenderer(
       for (const view of views) releaseChunk(view);
       container.replaceChildren();
     },
-    redraw: redrawAllocatedChunks
+    redraw: redrawAllocatedChunks,
+    setAgeBucketOutline: (visible: boolean) => {
+      ageBucketOverlay.toggleAttribute("hidden", !visible);
+    }
   };
 }
 
@@ -892,8 +973,9 @@ async function start() {
   const walletHighlightToggle = document.querySelector<HTMLButtonElement>("#wallet-highlight-toggle")!;
   const rescueYearToggle = document.querySelector<HTMLButtonElement>("#rescue-year-toggle")!;
   const rescueIdToggle = document.querySelector<HTMLButtonElement>("#rescue-id-toggle")!;
+  const outlineAgeBucketsToggle = document.querySelector<HTMLButtonElement>("#outline-age-buckets-toggle")!;
   const backgroundTheme = document.querySelector<HTMLSelectElement>("#background-theme")!;
-  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle || !backgroundTheme) {
+  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle || !outlineAgeBucketsToggle || !backgroundTheme) {
     throw new Error("Stasis shell is missing its control elements.");
   }
 
@@ -913,6 +995,7 @@ async function start() {
   };
   let renderer: ContinuousRenderer | null = null;
   let renderedWidth = 0;
+  let ageBucketOutlineVisible = outlineAgeBucketsToggle.getAttribute("aria-pressed") === "true";
 
   const setMenuOpen = (open: boolean) => {
     menu.hidden = !open;
@@ -937,6 +1020,7 @@ async function start() {
     renderer?.destroy();
     renderedWidth = width;
     renderer = createContinuousRenderer(field, data, image, overlayState, sectionBubble);
+    renderer.setAgeBucketOutline(ageBucketOutlineVisible);
   };
 
   const toggleOverlay = (button: HTMLButtonElement, key: keyof OverlayState) => {
@@ -949,6 +1033,11 @@ async function start() {
   walletHighlightToggle.addEventListener("click", () => toggleOverlay(walletHighlightToggle, "groupHighlight"));
   rescueYearToggle.addEventListener("click", () => toggleOverlay(rescueYearToggle, "textOverlay"));
   rescueIdToggle.addEventListener("click", () => toggleOverlay(rescueIdToggle, "rescueId"));
+  outlineAgeBucketsToggle.addEventListener("click", () => {
+    ageBucketOutlineVisible = outlineAgeBucketsToggle.getAttribute("aria-pressed") !== "true";
+    outlineAgeBucketsToggle.setAttribute("aria-pressed", String(ageBucketOutlineVisible));
+    renderer?.setAgeBucketOutline(ageBucketOutlineVisible);
+  });
   backgroundTheme.addEventListener("change", () => {
     document.body.dataset.backgroundTheme = backgroundTheme.value;
   });
