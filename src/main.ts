@@ -375,6 +375,8 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
     const completeRow = rowCount === columns;
     const justifiedGap = rowCount > 1 ? (availableWidth - rowCount * tileWidth) / (rowCount - 1) : rowProfile.gapX;
     const rowGap = completeRow ? Math.max(rowProfile.gapX, justifiedGap) : rowProfile.gapX;
+    const naturalRowWidth = rowCount * tileWidth + Math.max(0, rowCount - 1) * rowGap;
+    const rowOffset = completeRow ? 0 : Math.max(0, (availableWidth - naturalRowWidth) / 2);
     const rowGapY = rowProfile.gapY;
 
     rows.push({ top: rowTop, catStart: layoutCats.length, catEnd: layoutCats.length + rowCount, height: tileHeight });
@@ -390,7 +392,7 @@ function buildLayout(data: StasisData, width: number): FieldLayout {
       const verticalJitter = (stableFraction(cat.rescueOrder, 2) - 0.5) * Math.min(profile.jitterY, rowGapY * 0.48);
       layoutCats.push({
         cat,
-        x: padding + column * (tileWidth + rowGap) + horizontalJitter,
+        x: padding + rowOffset + column * (tileWidth + rowGap) + horizontalJitter,
         y: rowTop + verticalJitter,
         row: rowIndex,
         holderRunIndex
@@ -510,6 +512,7 @@ function renderChunk(
   context.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
   context.imageSmoothingEnabled = false;
   context.clearRect(0, 0, layout.width, view.chunk.height);
+  const snapToCanvasPixel = (value: number) => Math.round(value * layout.dpr) / layout.dpr;
 
   for (let rowIndex = view.chunk.rowStart; rowIndex < view.chunk.rowEnd; rowIndex += 1) {
     const row = layout.rows[rowIndex];
@@ -519,7 +522,10 @@ function renderChunk(
       const atlasRow = Math.floor(positioned.cat.rescueOrder / atlas.columns);
       const sourceX = atlasColumn * atlas.tileWidth;
       const sourceY = atlasRow * atlas.tileHeight;
-      const drawY = positioned.y - view.chunk.top;
+      const drawX = snapToCanvasPixel(positioned.x);
+      const drawY = snapToCanvasPixel(positioned.y - view.chunk.top);
+      const drawWidth = snapToCanvasPixel(layout.tileWidth);
+      const drawHeight = snapToCanvasPixel(layout.tileHeight);
       context.save();
       const dimmed = options.pinnedHolder !== null && positioned.cat.holder !== options.pinnedHolder;
       context.globalAlpha = dimmed ? NON_GROUP_ALPHA : 1;
@@ -527,22 +533,22 @@ function renderChunk(
         context.fillStyle = positioned.holderRunIndex % 2 === 0
           ? GROUP_BACKDROP_LIGHT
           : GROUP_BACKDROP_DARK;
-        context.fillRect(positioned.x - 2, drawY - 2, layout.tileWidth + 4, layout.tileHeight + 4);
+        context.fillRect(drawX - 2, drawY - 2, drawWidth + 4, drawHeight + 4);
       }
-      context.drawImage(image, sourceX, sourceY, atlas.tileWidth, atlas.tileHeight, positioned.x, drawY, layout.tileWidth, layout.tileHeight);
+      context.drawImage(image, sourceX, sourceY, atlas.tileWidth, atlas.tileHeight, drawX, drawY, drawWidth, drawHeight);
       if (options.textOverlay) {
         context.fillStyle = "rgb(211 231 235 / 86%)";
         context.font = `600 ${Math.max(5, Math.min(7, layout.tileWidth / 5))}px ui-monospace, SFMono-Regular, monospace`;
         context.textAlign = "left";
         context.textBaseline = "top";
-        context.fillText(classificationOverlayLabel(positioned.cat), positioned.x + 1, drawY + 1);
+        context.fillText(classificationOverlayLabel(positioned.cat), drawX + 1, drawY - 1);
       }
       if (options.rescueId) {
         context.fillStyle = "rgb(186 214 221 / 78%)";
         context.font = `600 ${Math.max(5, Math.min(7, layout.tileWidth / 5.2))}px ui-monospace, SFMono-Regular, monospace`;
         context.textAlign = "right";
         context.textBaseline = "bottom";
-        context.fillText(String(positioned.cat.rescueOrder), positioned.x + layout.tileWidth - 1, drawY + layout.tileHeight - 1);
+        context.fillText(String(positioned.cat.rescueOrder), drawX + drawWidth - 1, drawY + drawHeight + 5);
       }
       context.restore();
     }
