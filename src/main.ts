@@ -686,13 +686,10 @@ function createEtherscanLink(address: string) {
   link.addEventListener("pointerup", (event) => event.stopPropagation());
   link.addEventListener("click", (event) => event.stopPropagation());
 
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
+  const icon = document.createElement("img");
+  icon.src = "/img/etherscan-logo-circle-light.svg";
+  icon.alt = "";
   icon.setAttribute("aria-hidden", "true");
-  icon.setAttribute("focusable", "false");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M14 3h7v7h-2V6.414l-9.293 9.293-1.414-1.414L17.586 5H14V3Zm5 14h2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2v2H5v14h14v-2Z");
-  icon.append(path);
   link.append(icon);
   return link;
 }

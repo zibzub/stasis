@@ -188,6 +188,30 @@ h1 {
   font-size: 1.3rem;
   line-height: 1;
 }
+.menu-icon {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 16px;
+}
+.menu-icon::before,
+.menu-icon::after,
+.menu-icon {
+  border-top: 2px solid currentColor;
+}
+.menu-icon::before,
+.menu-icon::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  content: "";
+}
+.menu-icon::before {
+  top: 5px;
+}
+.menu-icon::after {
+  top: 12px;
+}
 .menu-button.has-field-backing {
   background: rgb(255 255 255 / 65%);
 }
@@ -613,11 +637,10 @@ body[data-background-theme="atmosphere-4"] .atmosphere-panel-set-four {
   color: #b9d4db;
   pointer-events: auto;
 }
-.inspection-wallet-link svg {
+.inspection-wallet-link img {
   display: block;
   width: 14px;
   height: 14px;
-  fill: currentColor;
 }
 .inspection-wallet-link:focus-visible {
   outline: 1px solid rgb(183 215 224 / 70%);
