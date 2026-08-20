@@ -114,6 +114,13 @@ interface OverlayState {
   rescueId: boolean;
 }
 
+interface DisplaySettings {
+  walletHighlight: boolean;
+  outlineAgeBuckets: boolean;
+  rescueYear: boolean;
+  rescueId: boolean;
+}
+
 interface ChunkRenderOptions extends OverlayState {
   pinnedHolder: number | null;
 }
@@ -137,6 +144,7 @@ const GROUP_BACKDROP_DARK = "rgb(0 4 9 / 58%)";
 const SCROLL_ANCHOR_Y_FRACTION = 0.75;
 const AGE_BUCKET_KEYS: BandKey[] = ["4-5y", "5-6y", "6-7y", "7-8y", "8-9y", "9y-plus"];
 const SVG_NS = "http://www.w3.org/2000/svg";
+const DISPLAY_SETTINGS_KEY = "stasis.display-settings.v1";
 const field = document.querySelector<HTMLDivElement>("#band-field")!;
 const methodology = document.querySelector<HTMLParagraphElement>("#methodology")!;
 const topbar = document.querySelector<HTMLElement>(".topbar")!;
@@ -212,6 +220,59 @@ function classificationOverlayLabel(cat: StasisCat) {
   if (cat.isDay2) return "D2";
   if (cat.isWeek1) return "W1";
   return String(cat.rescueYear).slice(-2);
+}
+
+function readDisplaySettings(buttons: {
+  walletHighlight: HTMLButtonElement;
+  outlineAgeBuckets: HTMLButtonElement;
+  rescueYear: HTMLButtonElement;
+  rescueId: HTMLButtonElement;
+}): DisplaySettings {
+  const defaults: DisplaySettings = {
+    walletHighlight: buttons.walletHighlight.getAttribute("aria-pressed") === "true",
+    outlineAgeBuckets: buttons.outlineAgeBuckets.getAttribute("aria-pressed") === "true",
+    rescueYear: buttons.rescueYear.getAttribute("aria-pressed") === "true",
+    rescueId: buttons.rescueId.getAttribute("aria-pressed") === "true"
+  };
+
+  try {
+    const raw = window.localStorage.getItem(DISPLAY_SETTINGS_KEY);
+    if (!raw) return defaults;
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return defaults;
+    const stored = parsed as Record<string, unknown>;
+    return {
+      walletHighlight: typeof stored.walletHighlight === "boolean" ? stored.walletHighlight : defaults.walletHighlight,
+      outlineAgeBuckets: typeof stored.outlineAgeBuckets === "boolean" ? stored.outlineAgeBuckets : defaults.outlineAgeBuckets,
+      rescueYear: typeof stored.rescueYear === "boolean" ? stored.rescueYear : defaults.rescueYear,
+      rescueId: typeof stored.rescueId === "boolean" ? stored.rescueId : defaults.rescueId
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeDisplaySettings(settings: DisplaySettings) {
+  try {
+    window.localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage may be unavailable in privacy-restricted browser contexts.
+  }
+}
+
+function applyDisplaySettings(
+  settings: DisplaySettings,
+  buttons: {
+    walletHighlight: HTMLButtonElement;
+    outlineAgeBuckets: HTMLButtonElement;
+    rescueYear: HTMLButtonElement;
+    rescueId: HTMLButtonElement;
+  }
+) {
+  buttons.walletHighlight.setAttribute("aria-pressed", String(settings.walletHighlight));
+  buttons.outlineAgeBuckets.setAttribute("aria-pressed", String(settings.outlineAgeBuckets));
+  buttons.rescueYear.setAttribute("aria-pressed", String(settings.rescueYear));
+  buttons.rescueId.setAttribute("aria-pressed", String(settings.rescueId));
 }
 
 function stageGeometry(stage: HTMLDivElement, layout: FieldLayout): StageGeometry {
@@ -570,18 +631,24 @@ function renderChunk(
       }
       context.drawImage(image, sourceX, sourceY, atlas.tileWidth, atlas.tileHeight, drawX, drawY, drawWidth, drawHeight);
       if (options.textOverlay) {
-        context.fillStyle = "rgb(211 231 235 / 86%)";
+        const label = classificationOverlayLabel(positioned.cat);
         context.font = `600 ${Math.max(5, Math.min(7, layout.tileWidth / 5))}px ui-monospace, SFMono-Regular, monospace`;
         context.textAlign = "left";
         context.textBaseline = "top";
-        context.fillText(classificationOverlayLabel(positioned.cat), drawX + 1, drawY - 1);
+        context.fillStyle = "rgb(0 4 9 / 72%)";
+        context.fillText(label, drawX + 2, drawY);
+        context.fillStyle = "rgb(211 231 235 / 86%)";
+        context.fillText(label, drawX + 1, drawY - 1);
       }
       if (options.rescueId) {
-        context.fillStyle = "rgb(186 214 221 / 78%)";
+        const label = String(positioned.cat.rescueOrder);
         context.font = `600 ${Math.max(5, Math.min(7, layout.tileWidth / 5.2))}px ui-monospace, SFMono-Regular, monospace`;
         context.textAlign = "right";
         context.textBaseline = "bottom";
-        context.fillText(String(positioned.cat.rescueOrder), drawX + drawWidth - 1, drawY + drawHeight + 5);
+        context.fillStyle = "rgb(0 4 9 / 72%)";
+        context.fillText(label, drawX + drawWidth, drawY + drawHeight + 6);
+        context.fillStyle = "rgb(186 214 221 / 78%)";
+        context.fillText(label, drawX + drawWidth - 1, drawY + drawHeight + 5);
       }
       context.restore();
     }
@@ -1057,6 +1124,15 @@ async function start() {
     throw new Error("Stasis shell is missing its control elements.");
   }
 
+  const displaySettingsButtons = {
+    walletHighlight: walletHighlightToggle,
+    outlineAgeBuckets: outlineAgeBucketsToggle,
+    rescueYear: rescueYearToggle,
+    rescueId: rescueIdToggle
+  };
+  const displaySettings = readDisplaySettings(displaySettingsButtons);
+  applyDisplaySettings(displaySettings, displaySettingsButtons);
+
   const [response, image] = await Promise.all([fetch(DATA_URL), loadImage(ATLAS_URL)]);
   if (!response.ok) throw new Error(`Could not load ${DATA_URL} (${response.status}).`);
   const data = (await response.json()) as StasisData;
@@ -1074,6 +1150,15 @@ async function start() {
   let renderer: ContinuousRenderer | null = null;
   let renderedWidth = 0;
   let ageBucketOutlineVisible = outlineAgeBucketsToggle.getAttribute("aria-pressed") === "true";
+
+  const persistDisplaySettings = () => {
+    writeDisplaySettings({
+      walletHighlight: overlayState.groupHighlight,
+      outlineAgeBuckets: ageBucketOutlineVisible,
+      rescueYear: overlayState.textOverlay,
+      rescueId: overlayState.rescueId
+    });
+  };
 
   const setMenuOpen = (open: boolean) => {
     menu.hidden = !open;
@@ -1106,6 +1191,7 @@ async function start() {
     button.setAttribute("aria-pressed", String(nextValue));
     overlayState[key] = nextValue;
     renderer?.redraw();
+    persistDisplaySettings();
   };
 
   walletHighlightToggle.addEventListener("click", () => toggleOverlay(walletHighlightToggle, "groupHighlight"));
@@ -1115,6 +1201,7 @@ async function start() {
     ageBucketOutlineVisible = outlineAgeBucketsToggle.getAttribute("aria-pressed") !== "true";
     outlineAgeBucketsToggle.setAttribute("aria-pressed", String(ageBucketOutlineVisible));
     renderer?.setAgeBucketOutline(ageBucketOutlineVisible);
+    persistDisplaySettings();
   });
 
   render();
