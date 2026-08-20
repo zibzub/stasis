@@ -7,6 +7,7 @@
   color: #d8e4ed;
   background: #07111a;
   font-family:
+    "Oxanium",
     Inter,
     ui-sans-serif,
     system-ui,
@@ -187,10 +188,10 @@ h1 {
   right: 0;
   width: min(300px, calc(100vw - 24px));
   padding: 8px;
-  border: 1px solid rgb(142 176 191 / 24%);
-  background: rgb(5 14 21 / 96%);
-  box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
-  color: #a4b8c2;
+  border: 1px solid rgb(7 17 26 / 20%);
+  background: rgb(235 239 243 / 94%);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 18%);
+  color: #07111a;
 }
 .menu-panel[hidden] {
   display: none;
@@ -203,7 +204,7 @@ h1 {
   gap: 18px;
   padding: 20px 8px;
   border: 0;
-  color: #b0c3cc;
+  color: #07111a;
   background: transparent;
   cursor: pointer;
   font: inherit;
@@ -213,24 +214,24 @@ h1 {
   text-transform: uppercase;
 }
 .menu-option + .menu-option {
-  border-top: 1px solid rgb(142 176 191 / 10%);
+  border-top: 1px solid rgb(7 17 26 / 16%);
 }
 .menu-option:focus-visible {
-  outline: 1px solid rgb(183 215 224 / 70%);
+  outline: 1px solid rgb(7 17 26 / 62%);
   outline-offset: -2px;
 }
 .menu-option[aria-pressed="true"] {
-  color: #d1e2e6;
-  background: rgb(129 190 199 / 12%);
+  color: #000000;
+  background: rgb(7 17 26 / 10%);
 }
 .toggle-indicator {
   position: relative;
   flex: 0 0 auto;
   width: 36px;
   height: 18px;
-  border: 1px solid rgb(157 195 207 / 36%);
+  border: 1px solid rgb(7 17 26 / 32%);
   border-radius: 999px;
-  background: rgb(3 11 17 / 38%);
+  background: rgb(255 255 255 / 34%);
 }
 .toggle-indicator::after {
   position: absolute;
@@ -239,25 +240,25 @@ h1 {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #718d98;
+  background: #536872;
   content: "";
 }
 .menu-option[aria-pressed="true"] .toggle-indicator {
-  border-color: rgb(176 219 224 / 68%);
-  background: rgb(119 185 194 / 28%);
+  border-color: rgb(7 17 26 / 54%);
+  background: rgb(7 17 26 / 14%);
 }
 .menu-option[aria-pressed="true"] .toggle-indicator::after {
   left: 21px;
-  background: #d1e2e6;
+  background: #07111a;
 }
 .menu-theme {
   display: grid;
   gap: 7px;
-  border-top: 1px solid rgb(142 176 191 / 10%);
+  border-top: 1px solid rgb(7 17 26 / 16%);
   padding: 15px 8px 16px;
 }
 .menu-theme label {
-  color: #9eb4be;
+  color: #20343c;
   font-size: 0.68rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -266,28 +267,28 @@ h1 {
   width: 100%;
   min-height: 36px;
   padding: 6px 9px;
-  border: 1px solid rgb(157 195 207 / 30%);
+  border: 1px solid rgb(7 17 26 / 28%);
   border-radius: 4px;
-  color: #c4d7dc;
-  background: rgb(3 11 17 / 72%);
+  color: #07111a;
+  background: rgb(255 255 255 / 42%);
   cursor: pointer;
   font: inherit;
   font-size: 0.76rem;
 }
 .menu-theme select:focus-visible {
-  outline: 1px solid rgb(183 215 224 / 70%);
+  outline: 1px solid rgb(7 17 26 / 62%);
   outline-offset: 2px;
 }
 .menu-about {
   margin-top: 6px;
-  border-top: 1px solid rgb(142 176 191 / 16%);
+  border-top: 1px solid rgb(7 17 26 / 18%);
   padding: 10px 8px 4px;
   font-size: 0.68rem;
 }
 .menu-about summary {
   cursor: pointer;
   list-style: none;
-  color: #9eb4be;
+  color: #07111a;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -297,7 +298,7 @@ h1 {
 .menu-about summary::after {
   display: inline-block;
   margin-left: 7px;
-  color: #a1b6c1;
+  color: #20343c;
   content: "+";
   font-size: 0.85rem;
 }
@@ -306,12 +307,12 @@ h1 {
 }
 .about-copy {
   padding: 12px 0 2px;
-  color: #a4b8c2;
+  color: #20343c;
   line-height: 1.55;
 }
 .about-copy p:last-child {
   margin-bottom: 0;
-  color: #748c9b;
+  color: #455b63;
 }
 .section-bubble {
   position: fixed;
@@ -334,6 +335,7 @@ h1 {
   border-radius: 999px;
   background: rgb(255 255 255 / 50%);
   color: #000;
+  font-weight: 600;
   font-size: 1.1rem;
   line-height: 1.1;
   letter-spacing: 0.08em;
