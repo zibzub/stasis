@@ -492,6 +492,31 @@ function createAgeBucketOverlay(layout: FieldLayout) {
   return overlay;
 }
 
+function createAtmospherePanelSet(imageIndices: number[], setClass: string, panelClassPrefix: string) {
+  const panelSet = document.createElement("div");
+  panelSet.className = `atmosphere-panel-set ${setClass}`;
+  for (const imageIndex of imageIndices) {
+    const panel = document.createElement("div");
+    panel.className = `atmosphere-panel ${panelClassPrefix}-${imageIndex}`;
+    panel.style.backgroundImage = `url("/img/${imageIndex}.jpg")`;
+    panelSet.append(panel);
+  }
+  return panelSet;
+}
+
+function createAtmosphereBackground() {
+  const background = document.createElement("div");
+  background.className = "atmosphere-background";
+  background.setAttribute("aria-hidden", "true");
+  background.append(
+    createAtmospherePanelSet([1, 2, 3, 4, 5], "atmosphere-panel-set-original", "atmosphere-panel"),
+    createAtmospherePanelSet([0, 1, 2, 3, 4, 5], "atmosphere-panel-set-expanded", "atmosphere-panel-expanded"),
+    createAtmospherePanelSet([0, 1, 2, 3, 4, 5], "atmosphere-panel-set-three", "atmosphere-panel-three"),
+    createAtmospherePanelSet([0, 1, 2, 3, 4], "atmosphere-panel-set-four", "atmosphere-panel-four")
+  );
+  return background;
+}
+
 function renderChunk(
   view: ChunkView,
   layout: FieldLayout,
@@ -666,6 +691,7 @@ function createContinuousRenderer(
   stage.className = "continuous-stage";
   stage.style.height = `${layout.height}px`;
 
+  const atmosphereBackground = createAtmosphereBackground();
   const chunkLayer = document.createElement("div");
   chunkLayer.className = "field-chunks";
   const ageBucketOverlay = createAgeBucketOverlay(layout);
@@ -687,7 +713,7 @@ function createContinuousRenderer(
     return view;
   });
 
-  stage.append(chunkLayer, ageBucketOverlay, inspection.outline, inspection.annotation);
+  stage.append(atmosphereBackground, chunkLayer, ageBucketOverlay, inspection.outline, inspection.annotation);
   container.replaceChildren(stage);
 
   let hoveredCat: LayoutCat | null = null;
@@ -980,8 +1006,7 @@ async function start() {
   const rescueYearToggle = document.querySelector<HTMLButtonElement>("#rescue-year-toggle")!;
   const rescueIdToggle = document.querySelector<HTMLButtonElement>("#rescue-id-toggle")!;
   const outlineAgeBucketsToggle = document.querySelector<HTMLButtonElement>("#outline-age-buckets-toggle")!;
-  const backgroundTheme = document.querySelector<HTMLSelectElement>("#background-theme")!;
-  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle || !outlineAgeBucketsToggle || !backgroundTheme) {
+  if (!siteHeader || !menuToggle || !menu || !walletHighlightToggle || !rescueYearToggle || !rescueIdToggle || !outlineAgeBucketsToggle) {
     throw new Error("Stasis shell is missing its control elements.");
   }
 
@@ -1043,9 +1068,6 @@ async function start() {
     ageBucketOutlineVisible = outlineAgeBucketsToggle.getAttribute("aria-pressed") !== "true";
     outlineAgeBucketsToggle.setAttribute("aria-pressed", String(ageBucketOutlineVisible));
     renderer?.setAgeBucketOutline(ageBucketOutlineVisible);
-  });
-  backgroundTheme.addEventListener("change", () => {
-    document.body.dataset.backgroundTheme = backgroundTheme.value;
   });
 
   render();
