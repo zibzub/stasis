@@ -39,6 +39,7 @@ npm run check
 The deterministic data build expects sibling read-only checkouts at:
 
 - `../mooncat-holder-activity`
+  - Upstream scanner/data source: https://github.com/mooncatdao/mooncat-holder-activity
 - `../catmoon`
 
 Then run:
