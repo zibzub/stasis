@@ -1,5 +1,7 @@
 # Stasis
 
+![Stasis screenshot](screenshot.png)
+
 **Stasis** is a MoonCat wallet-dormancy visualizer: a continuous field of 2,578 MoonCats held by 886 wallets whose last outgoing Ethereum L1 transaction was at least four years before the pinned snapshot.
 
 **Live site:** https://stasis.zibzub.art/
