@@ -1,6 +1,7 @@
 import "./styles.css";
 
 type BandKey = "4-5y" | "5-6y" | "6-7y" | "7-8y" | "8-9y" | "9y-plus";
+type OwnershipSurface = "Original" | "Acclimated" | "WMCR" | "JumpPort";
 
 interface Snapshot {
   blockNumber: number;
@@ -18,6 +19,8 @@ interface Band {
 interface StasisCat {
   rescueOrder: number;
   catId: string;
+  name?: string;
+  currentSurface: OwnershipSurface;
   holder: number;
   lastOutgoingTimestamp: number;
   lastOutgoingTimestampIso: string;
@@ -37,6 +40,7 @@ interface StasisData {
   atlas: { width: number; height: number; columns: number; rows: number; tileWidth: number; tileHeight: number; index: string };
   cohort: { thresholdYears: number; holderCount: number; catCount: number };
   bands: Band[];
+  holders: Array<{ id: number; address: string }>;
   cats: StasisCat[];
 }
 
@@ -130,6 +134,7 @@ const CHUNK_ROOT_MARGIN = "1400px 0px";
 const NON_GROUP_ALPHA = 0.4;
 const GROUP_BACKDROP_LIGHT = "rgb(159 219 223 / 34%)";
 const GROUP_BACKDROP_DARK = "rgb(0 4 9 / 58%)";
+const SCROLL_ANCHOR_Y_FRACTION = 0.75;
 const AGE_BUCKET_KEYS: BandKey[] = ["4-5y", "5-6y", "6-7y", "7-8y", "8-9y", "9y-plus"];
 const SVG_NS = "http://www.w3.org/2000/svg";
 const field = document.querySelector<HTMLDivElement>("#band-field")!;
@@ -180,6 +185,7 @@ function classificationTags(cat: StasisCat) {
   if (cat.isDay2) tags.push("Day 2");
   if (!cat.isDay1 && !cat.isDay2 && cat.isWeek1) tags.push("Week 1");
   tags.push(`Rescued ${cat.rescueYear}`);
+  tags.push(cat.currentSurface);
   return tags;
 }
 
@@ -601,6 +607,29 @@ function createInspectionElements(): InspectionElements {
   return { outline, annotation };
 }
 
+function createEtherscanLink(address: string) {
+  const link = document.createElement("a");
+  link.className = "inspection-wallet-link";
+  link.href = `https://etherscan.io/address/${address}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.title = "View holder wallet on Etherscan";
+  link.setAttribute("aria-label", "View holder wallet on Etherscan");
+  link.addEventListener("pointerdown", (event) => event.stopPropagation());
+  link.addEventListener("pointerup", (event) => event.stopPropagation());
+  link.addEventListener("click", (event) => event.stopPropagation());
+
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M14 3h7v7h-2V6.414l-9.293 9.293-1.414-1.414L17.586 5H14V3Zm5 14h2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2v2H5v14h14v-2Z");
+  icon.append(path);
+  link.append(icon);
+  return link;
+}
+
 function renderPixelOutline(
   outline: HTMLCanvasElement,
   sourceCanvas: HTMLCanvasElement,
@@ -689,6 +718,7 @@ function createContinuousRenderer(
   const layout = buildLayout(data, width);
   const snapshotTimestamp = Date.parse(data.snapshot.timestampIso) / 1000;
   const holderCounts = buildHolderCounts(data.cats);
+  const holdersById = new Map(data.holders.map((holder) => [holder.id, holder]));
   const stage = document.createElement("div");
   stage.className = "continuous-stage";
   stage.style.height = `${layout.height}px`;
@@ -762,7 +792,7 @@ function createContinuousRenderer(
     const tags = classificationTags(activeCat.cat);
     const title = document.createElement("strong");
     title.className = "inspection-title";
-    title.textContent = String(activeCat.cat.rescueOrder);
+    title.textContent = `${activeCat.cat.rescueOrder}${activeCat.cat.name ? ` · ${activeCat.cat.name}` : ""}`;
     const ageLine = document.createElement("span");
     ageLine.textContent = `${formatAge(age)} dormant`;
     const outgoingLine = document.createElement("span");
@@ -779,6 +809,10 @@ function createContinuousRenderer(
     }
     annotationLines.push(tagsLine);
     inspection.annotation.replaceChildren(...annotationLines);
+    if (pinnedCat) {
+      const holder = holdersById.get(activeCat.cat.holder);
+      if (holder) inspection.annotation.append(createEtherscanLink(holder.address));
+    }
     inspection.annotation.hidden = false;
 
     const geometry = stageGeometry(stage, layout);
@@ -836,21 +870,22 @@ function createContinuousRenderer(
       return;
     }
     const geometry = stageGeometry(stage, layout);
-    const bubbleBounds = bubble.getBoundingClientRect();
-    const targetY = (bubbleBounds.bottom - geometry.bounds.top) / geometry.scaleY;
-    let low = 0;
-    let high = layout.cats.length - 1;
-    let candidateIndex = layout.cats.length - 1;
-    while (low <= high) {
-      const middle = Math.floor((low + high) / 2);
-      if (layout.cats[middle].y + layout.tileHeight >= targetY) {
-        candidateIndex = middle;
-        high = middle - 1;
-      } else {
-        low = middle + 1;
+    const viewportCenterX = window.innerWidth / 2;
+    const viewportAnchorY = window.innerHeight * SCROLL_ANCHOR_Y_FRACTION;
+    let nearestCat = layout.cats[0];
+    let nearestDistanceSquared = Number.POSITIVE_INFINITY;
+    for (const candidate of layout.cats) {
+      const catCenterX = geometry.bounds.left + (candidate.x + layout.tileWidth / 2) * geometry.scaleX;
+      const catCenterY = geometry.bounds.top + (candidate.y + layout.tileHeight / 2) * geometry.scaleY;
+      const distanceX = catCenterX - viewportCenterX;
+      const distanceY = catCenterY - viewportAnchorY;
+      const distanceSquared = distanceX * distanceX + distanceY * distanceY;
+      if (distanceSquared < nearestDistanceSquared) {
+        nearestDistanceSquared = distanceSquared;
+        nearestCat = candidate;
       }
     }
-    scrollAnchorCat = layout.cats[candidateIndex];
+    scrollAnchorCat = nearestCat;
   };
 
   const updateBubble = () => {

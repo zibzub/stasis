@@ -9,6 +9,7 @@ const catMoonRoot = path.resolve(projectRoot, "../catmoon");
 const holderFile = path.join(holderActivityRoot, "data/holders.json");
 const tenureFile = path.join(holderActivityRoot, "data/holding-tenure.json");
 const findingsFile = path.join(holderActivityRoot, "dormancy-findings.md");
+const namesFile = path.join(catMoonRoot, "public/data/mooncat-names.json");
 const atlasSource = path.join(catMoonRoot, "public/img/allcats.png");
 const dataTarget = path.join(projectRoot, "public/data/stasis.json");
 const atlasTarget = path.join(projectRoot, "public/img/allcats.png");
@@ -36,6 +37,7 @@ const BAND_DEFINITIONS = [
   { key: "8-9y", label: "8–9 years dormant", lowerYears: 8, upperYears: 9 },
   { key: "9y-plus", label: "9+ years dormant", lowerYears: 9, upperYears: null }
 ];
+const SUPPORTED_SURFACES = new Set(["Original", "Acclimated", "WMCR", "JumpPort"]);
 
 function fail(message) {
   throw new Error(`[stasis data] ${message}`);
@@ -108,6 +110,7 @@ function validateAtlas(file) {
 
 const holdersSource = readJson(holderFile);
 const tenureSource = readJson(tenureFile);
+const namesSource = readJson(namesFile);
 const findings = fs.existsSync(findingsFile) ? fs.readFileSync(findingsFile, "utf8") : fail(`missing source file: ${findingsFile}`);
 
 assertReference(holdersSource.ownershipReference, "holders.ownershipReference");
@@ -122,6 +125,13 @@ assert(holdersSource.holderCount === 6_811 && holdersSource.catCount === 25_440,
 assert(tenureSource.schemaVersion === 3, "holding-tenure.json schemaVersion must be 3");
 assert(tenureSource.cohort?.holderCount === EXPECTED.holderCount, "holding-tenure cohort holder count does not match");
 assert(tenureSource.cohort?.catCount === EXPECTED.catCount, "holding-tenure cohort cat count does not match");
+assert(Object.getPrototypeOf(namesSource) === Object.prototype, "mooncat-names.json must be a plain object");
+for (const [rescueOrderKey, name] of Object.entries(namesSource)) {
+  assert(/^(0|[1-9]\d*)$/.test(rescueOrderKey), `mooncat-names.json has invalid rescue-order key ${rescueOrderKey}`);
+  const rescueOrder = Number(rescueOrderKey);
+  assert(rescueOrder <= 25_439, `mooncat-names.json has out-of-range rescue-order key ${rescueOrderKey}`);
+  assert(typeof name === "string", `mooncat-names.json value for rescueOrder ${rescueOrderKey} must be a string`);
+}
 
 const qualifyingLabels = new Set(["very-long-dormant", "extreme-dormant"]);
 const qualifyingHolders = holdersSource.holders.filter((holder) =>
@@ -176,10 +186,15 @@ for (const holder of qualifyingHolders) {
     assert(tenureCat.catId === sourceCat.catId, `holding-tenure CatID mismatch for rescueOrder ${sourceCat.rescueOrder}`);
     assert(tenureCat.currentHolder === holder.address, `holding-tenure holder mismatch for rescueOrder ${sourceCat.rescueOrder}`);
     assert(tenureCat.status === "resolved" && Number.isInteger(tenureCat.currentHoldingSinceTimestamp), `holding-tenure timestamp is not cleanly resolved for rescueOrder ${sourceCat.rescueOrder}`);
+    assert(SUPPORTED_SURFACES.has(tenureCat.currentSurface), `unsupported current surface ${tenureCat.currentSurface} for rescueOrder ${sourceCat.rescueOrder}`);
+
+    const name = namesSource[String(sourceCat.rescueOrder)];
 
     cats.push({
       rescueOrder: sourceCat.rescueOrder,
       catId: sourceCat.catId,
+      ...(typeof name === "string" && name.length > 0 ? { name } : {}),
+      currentSurface: tenureCat.currentSurface,
       holder: holderId,
       lastOutgoingTimestamp: holder.activity.estimatedLastOutgoingTimestamp,
       lastOutgoingTimestampIso: holder.activity.estimatedLastOutgoingTimestampIso,
@@ -209,7 +224,7 @@ fs.mkdirSync(path.dirname(atlasTarget), { recursive: true });
 fs.copyFileSync(atlasSource, atlasTarget);
 
 const output = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   snapshot: {
     ...holdersSource.ownershipReference,
     source: "mooncat-holder-activity/data/holders.json",

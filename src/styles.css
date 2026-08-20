@@ -585,13 +585,37 @@ body[data-background-theme="atmosphere-4"] .atmosphere-panel-set-four {
   letter-spacing: 0.02em;
   pointer-events: none;
 }
-.inspection-annotation[hidden],
-.inspection-outline[hidden] {
-  display: none;
-}
 .inspection-title {
   color: #d4e4e9;
   font-weight: 600;
+  max-width: calc(100% - 24px);
+  overflow-wrap: anywhere;
+  padding-right: 2px;
+}
+.inspection-wallet-link {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  color: #b9d4db;
+  pointer-events: auto;
+}
+.inspection-wallet-link svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.inspection-wallet-link:focus-visible {
+  outline: 1px solid rgb(183 215 224 / 70%);
+  outline-offset: 2px;
+}
+.inspection-annotation[hidden],
+.inspection-outline[hidden] {
+  display: none;
 }
 .inspection-tags {
   color: #7f9aa6;
