@@ -175,7 +175,7 @@ h1 {
   line-height: 1;
 }
 .menu-button.has-field-backing {
-  background: rgb(255 255 255 / 50%);
+  background: rgb(255 255 255 / 65%);
 }
 .menu-button:focus-visible {
   outline: 1px solid rgb(183 215 224 / 70%);
@@ -333,7 +333,7 @@ h1 {
   padding: 10px 18px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: rgb(255 255 255 / 50%);
+  background: rgb(255 255 255 / 65%);
   color: #000;
   font-weight: 600;
   font-size: 1.1rem;
