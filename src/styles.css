@@ -19,6 +19,10 @@
   text-rendering: optimizeLegibility;
 }
 
+:root {
+  color-scheme: only light;
+}
+
 * {
   box-sizing: border-box;
 }
