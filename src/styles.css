@@ -225,6 +225,7 @@ h1 {
   top: 52px;
   right: 0;
   width: min(300px, calc(100vw - 24px));
+  box-sizing: border-box;
   max-height: calc(100dvh - 72px);
   overflow-y: auto;
   overscroll-behavior: contain;

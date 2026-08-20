@@ -1,0 +1,22 @@
+{
+  "name": "Stasis — A MoonCat wallet dormancy visualizer",
+  "short_name": "Stasis",
+  "description": "Explore MoonCats held by wallets with no outgoing Ethereum L1 transaction for at least four years.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#08111c",
+  "theme_color": "#08111c",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

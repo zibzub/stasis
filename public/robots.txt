@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stasis.zibzub.art/sitemap.xml
