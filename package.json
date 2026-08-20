@@ -2,11 +2,12 @@
   "name": "stasis",
   "private": true,
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "prebuild": "npm run sync:data",
+    "build:fresh": "npm run sync:data && vite build",
     "check": "tsc --noEmit",
     "sync:data": "node scripts/build-stasis-data.mjs"
   },

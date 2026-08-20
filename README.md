@@ -1,37 +1,91 @@
 # Stasis
 
-Stasis is a Vite + vanilla TypeScript static prototype for the MoonCat dormancy field. It renders the complete `>=4-year` cohort—2,578 MoonCats held by 886 EOA or delegated-EOA wallets—as pixel-art sprites on one continuous responsive Canvas 2D atmosphere, ordered from least dormant to oldest by exact last-outgoing age.
+**Stasis** is a MoonCat wallet-dormancy visualizer: a continuous field of 2,578 MoonCats held by 886 wallets whose last outgoing Ethereum L1 transaction was at least four years before the pinned snapshot.
 
-## Setup
+**Live site:** https://stasis.zibzub.art/
 
-Requires Node.js 20 or newer and sibling read-only checkouts at:
+The cats are ordered by exact dormancy age, from the most recently active wallets at the top to the longest-dormant wallets at the bottom. Dormancy is an activity signal only—it does not prove that keys are lost, that a wallet has been abandoned, or that its owner has had no activity elsewhere.
+
+## How to use Stasis
+
+- **Scroll through time.** The age bubble tracks the part of the dormancy field currently in view, from 4+ years through 9+ years.
+- **Inspect a MoonCat.** Hover on desktop or tap/click a cat to see its rescue order, name when known, dormant age, last outgoing date, rescue classification, current holding surface, and related wallet information.
+- **Pin an inspection.** A pinned cat keeps its detail card visible and highlights its holder relationship. The Etherscan icon opens the holder wallet on Etherscan.
+- **Use the menu for alternate views.** `Highlight wallets`, `Outline Ages`, `Show rescue years`, and `Show rescue IDs` can be toggled independently. Display settings persist locally between visits.
+
+The visualization is intentionally static: the deployed site uses the committed dormancy snapshot and MoonCat names already baked into `public/data/stasis.json`. There is no wallet connection, live RPC/API dependency, background refresh, continuous animation, or claim that a dormant wallet is lost or dead.
+
+## Local development
+
+Requires Node.js 20 or newer.
+
+For a quick local preview using the committed presentation data and assets:
+
+```sh
+npm install
+npm run dev
+```
+
+Type-check with:
+
+```sh
+npm run check
+```
+
+### Rebuilding the data
+
+The deterministic data build expects sibling read-only checkouts at:
 
 - `../mooncat-holder-activity`
 - `../catmoon`
 
+Then run:
+
 ```sh
-npm install
 npm run sync:data
-npm run check
-npm run dev
 ```
 
-`npm run sync:data` reads `mooncat-holder-activity/data/holders.json`, `data/holding-tenure.json`, and `dormancy-findings.md`, validates the pinned snapshot and cohort invariants, writes `public/data/stasis.json`, and copies CatMoon's `public/img/allcats.png` into the local public assets. The script validates the atlas as 3,360 × 3,498 pixels (160 × 159 tiles at 21 × 22 pixels). It fails loudly if source data is missing, malformed, mismatched, or incomplete.
+`sync:data` reads the pinned holder/dormancy and holding-tenure artifacts, joins MoonCat names and current holding surfaces, validates cohort invariants, writes `public/data/stasis.json`, and copies CatMoon's `public/img/allcats.png` into the local public assets. The atlas is validated as 3,360 × 3,498 pixels (160 × 159 tiles at 21 × 22 pixels), and the build fails loudly on missing, malformed, mismatched, or incomplete source data.
 
-`npm run build` runs the data sync automatically before Vite produces `dist/`. The deployed site has no runtime dependency on either sibling repository, RPC, API, or blockchain.
+### Production build
+
+For normal deployment, build directly from the committed snapshot and assets:
+
+```sh
+npm run build
+```
+
+This is self-contained and does not require the sibling source repositories, an RPC endpoint, an API, or blockchain access.
+
+When you intentionally want to refresh the dormancy snapshot, names, holding surfaces, and sprite atlas from the sibling source repositories before building, use:
+
+```sh
+npm run build:fresh
+```
+
+That runs `sync:data` first and then builds the refreshed site. For now, routine deployments should use `npm run build` so the published site remains the pinned static snapshot.
 
 ## Data provenance
 
-The pinned source is Ethereum mainnet finalized block `25,784,643` at `2026-08-18T21:23:35Z`. Dormancy means the holder address's last outgoing Ethereum L1 transaction relative to that snapshot. It is a conservative activity signal, not evidence that keys are lost, that a wallet is abandoned, or that there has been no activity on another chain.
+The pinned source is Ethereum mainnet finalized block `25,784,643` at `2026-08-18T21:23:35Z`.
 
-The generated artifact keeps holder records separate from cat records: cats refer to a deduplicated numeric holder entry, and each cat carries its exact outgoing timestamp, rescue order, CatID, rescue-year and early-rescue flags, dormancy band, and cleanly joined current holding-since timestamp from the tenure artifact. The annual bands are calculated from exact UTC calendar-anniversary cutoffs and are validated as `1,387 / 456 / 28 / 74 / 543 / 90`.
+Dormancy means the holder address's last outgoing Ethereum L1 transaction relative to that snapshot. The generated artifact keeps holder records separate from cat records: cats refer to a deduplicated numeric holder entry and carry presentation data including exact outgoing timestamp, rescue order, CatID, rescue-year and early-rescue classifications, dormancy band, holding-since timestamp, optional name, and current holding surface.
+
+The six annual dormancy bands are calculated from exact UTC calendar-anniversary cutoffs and validated as `1,387 / 456 / 28 / 74 / 543 / 90`.
 
 ## Architecture
 
+Stasis is a Vite + vanilla TypeScript site built around Canvas 2D rather than a UI framework.
+
 - `scripts/build-stasis-data.mjs` is the deterministic source-to-presentation pipeline and local atlas sync.
-- `src/main.ts` loads only the generated JSON and local atlas, builds one exact-age-sorted logical layout, interpolates settling continuously from loose to regular, applies deterministic age-decaying positional disorder that reaches zero by 8+ years, and crops upright sprites into bounded Canvas 2D chunks. A single stage-level pointer listener uses inverse CSS/layout coordinate mappings for desktop hover and mobile tap inspection, presenting one anchored metadata annotation and a reusable alpha-derived pixel outline without creating per-cat DOM nodes or a redraw loop. A pinned inspection builds a holder-count lookup and gently dims non-group cats by redrawing only allocated chunks; later chunks use the current holder state when allocated, and a passive scroll listener clears a pin only after its sprite fully leaves the viewport. The floating control menu can redraw allocated chunks with classification text, alternating holder-run backdrops, or raw rescue IDs, or toggle a separate stepped SVG age-bucket outline without Canvas redraw; the lightweight age bubble follows the current field position. Chunks are allocated near the viewport and released when far away; row boundaries are chosen so sprites do not cross chunk seams.
-- `src/styles.css` owns the mobile-first page shell, normal-flow Stasis title bar, floating hamburger, centered age bubble, document-wide cooling gradient, and staged image background studies. Atmosphere / space 4 is currently fixed as the default while the gradient and other image-theme code remains available in source for later comparison restoration. No framework or interaction library is used.
+- `src/main.ts` loads only the generated JSON and local atlas, builds a single exact-age-sorted field, renders bounded Canvas chunks on demand, and handles hover/tap inspection, pinned holder emphasis, rescue overlays, wallet highlighting, and the age-bucket outline without a continuous redraw loop.
+- `src/styles.css` owns the responsive shell, header and floating controls, inspection cards, fixed Atmosphere / Space 4 background treatment, and the Moon surface ending.
+- `public/data/stasis.json` is the generated deployment dataset. The deployed visualization does not query Ethereum at runtime.
 
-## Deliberate v1 exclusions
+The renderer uses a DPR cap of 2, deterministic positional disorder that fades to zero by 8+ years, and no sprite rotation or continuous animation. Chunks are allocated near the viewport and released when sufficiently far away to keep the long field practical on desktop and mobile.
 
-There is no animation, motion, physics, parallax, gas-to-solid treatment, cohort toggle, same-holder group navigation, name label, search, routing, detail panel, wallet connection, live RPC/API call, or 2–4-year/never-sent cohort. Same-holder reveal is limited to a pinned inspection and has no companion navigation. Browser/headless visual testing is intentionally not part of this prototype; inspect the rendered field manually after starting Vite.
+## License
+
+The **Stasis source code** is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See [`LICENSE`](LICENSE).
+
+Generated data, MoonCat-derived material, copied upstream assets, and other third-party material included or referenced by the project are not relicensed by that statement; their original provenance and applicable rights continue to apply.
