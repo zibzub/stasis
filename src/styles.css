@@ -201,9 +201,12 @@ h1 {
   top: 52px;
   right: 0;
   width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
   border: 1px solid rgb(7 17 26 / 20%);
-  background: rgb(235 239 243 / 94%);
+  background: rgb(235 239 243 / 98%);
   box-shadow: 0 12px 30px rgb(0 0 0 / 18%);
   color: #07111a;
 }
@@ -216,7 +219,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 20px 8px;
+  padding: 16px 8px;
   border: 0;
   color: #07111a;
   background: transparent;
@@ -258,12 +261,12 @@ h1 {
   content: "";
 }
 .menu-option[aria-pressed="true"] .toggle-indicator {
-  border-color: rgb(7 17 26 / 54%);
-  background: rgb(7 17 26 / 14%);
+  border-color: rgb(7 17 26 / 82%);
+  background: rgb(7 17 26 / 34%);
 }
 .menu-option[aria-pressed="true"] .toggle-indicator::after {
   left: 21px;
-  background: #07111a;
+  background: #f4f7f8;
 }
 .menu-theme {
   display: grid;
@@ -295,7 +298,7 @@ h1 {
 }
 .menu-about {
   margin-top: 6px;
-  border-top: 1px solid rgb(7 17 26 / 18%);
+  border-top: 1px solid rgb(7 17 26 / 34%);
   padding: 10px 8px 4px;
   font-size: 0.68rem;
 }
@@ -323,6 +326,9 @@ h1 {
   padding: 12px 0 2px;
   color: #20343c;
   line-height: 1.55;
+}
+.about-copy p {
+  margin-bottom: 0.55em;
 }
 .about-copy p:last-child {
   margin-bottom: 0;
