@@ -1,4 +1,9 @@
 :root {
+  --topbar-padding-start: 40px;
+  --topbar-padding-end: 42px;
+  --topbar-content-height: 1.15rem;
+  --topbar-border-width: 1px;
+  --fixed-control-size: 44px;
   color: #d8e4ed;
   background: #07111a;
   font-family:
@@ -110,29 +115,40 @@ p {
 h1 {
   margin: 0;
   color: #07111a;
-  font-size: 1.15rem;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  font-weight: 500;
+  font-family: "Oxanium", ui-sans-serif, system-ui, sans-serif;
+  font-size: 2rem;
+  line-height: var(--topbar-content-height);
+  letter-spacing: 0.04em;
+  font-weight: 400;
 }
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 40px 12px 42px;
+  height: calc(
+    var(--topbar-padding-start) + var(--topbar-padding-end) +
+      var(--topbar-content-height) + var(--topbar-border-width)
+  );
+  padding: var(--topbar-padding-start) 12px var(--topbar-padding-end);
   border-bottom: 1px solid rgb(143 178 194 / 18%);
   background: #ffffff;
 }
 .floating-controls {
   position: fixed;
   z-index: 21;
-  top: 8px;
+  top: calc(
+    (
+      var(--topbar-padding-start) + var(--topbar-padding-end) +
+        var(--topbar-content-height) + var(--topbar-border-width) -
+        var(--fixed-control-size)
+    ) / 2
+  );
   right: 12px;
 }
-.menu-button {
+/* .menu-button {
   display: inline-grid;
-  width: 44px;
-  height: 44px;
+  width: var(--fixed-control-size);
+  height: var(--fixed-control-size);
   place-items: center;
   margin-left: auto;
   border: 1px solid rgb(157 195 207 / 30%);
@@ -142,6 +158,23 @@ h1 {
   cursor: pointer;
   font-size: 1.3rem;
   line-height: 1;
+} */
+.menu-button {
+  display: inline-grid;
+  width: var(--fixed-control-size);
+  height: var(--fixed-control-size);
+  place-items: center;
+  margin-left: auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #000;
+  cursor: pointer;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.menu-button.has-field-backing {
+  background: rgb(255 255 255 / 50%);
 }
 .menu-button:focus-visible {
   outline: 1px solid rgb(183 215 224 / 70%);
@@ -283,7 +316,13 @@ h1 {
 .section-bubble {
   position: fixed;
   z-index: 20;
-  top: 8px;
+  top: calc(
+    (
+      var(--topbar-padding-start) + var(--topbar-padding-end) +
+        var(--topbar-content-height) + var(--topbar-border-width) -
+        var(--fixed-control-size)
+    ) / 2
+  );
   left: 50%;
   display: inline-flex;
   min-width: 112px;
@@ -291,16 +330,22 @@ h1 {
   align-items: center;
   justify-content: center;
   padding: 10px 18px;
-  border: 1px solid rgb(160 198 208 / 42%);
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: rgb(6 17 25 / 75%);
-  color: #c3d9df;
+  background: rgb(255 255 255 / 50%);
+  color: #000;
   font-size: 1.1rem;
   line-height: 1.1;
   letter-spacing: 0.08em;
   text-align: center;
   pointer-events: none;
   transform: translateX(-50%);
+  opacity: 0;
+  visibility: hidden;
+}
+.section-bubble.is-visible {
+  opacity: 1;
+  visibility: visible;
 }
 
 .field {
@@ -317,6 +362,23 @@ h1 {
 .continuous-stage {
   position: relative;
   width: 100%;
+}
+body[data-background-theme="atmosphere-4"] .continuous-stage::before {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 96px;
+  background: linear-gradient(
+    to bottom,
+    #ffffff 0,
+    rgb(255 255 255 / 84%) 30px,
+    rgb(255 255 255 / 28%) 68px,
+    rgb(255 255 255 / 0%) 96px
+  );
+  content: "";
+  pointer-events: none;
 }
 .atmosphere-background {
   position: absolute;
@@ -521,6 +583,9 @@ body[data-background-theme="atmosphere-4"] .atmosphere-panel-set-four {
   .topbar {
     padding-right: 28px;
     padding-left: 28px;
+  }
+  h1 {
+    font-size: 2.25rem;
   }
   .floating-controls {
     right: max(28px, calc((100vw - 1000px) / 2 + 28px));

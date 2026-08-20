@@ -134,9 +134,11 @@ const AGE_BUCKET_KEYS: BandKey[] = ["4-5y", "5-6y", "6-7y", "7-8y", "8-9y", "9y-
 const SVG_NS = "http://www.w3.org/2000/svg";
 const field = document.querySelector<HTMLDivElement>("#band-field")!;
 const methodology = document.querySelector<HTMLParagraphElement>("#methodology")!;
+const topbar = document.querySelector<HTMLElement>(".topbar")!;
+const menuButton = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
 const sectionBubble = document.querySelector<HTMLDivElement>("#section-bubble")!;
 
-if (!field || !methodology || !sectionBubble) throw new Error("Stasis shell is missing its field elements.");
+if (!field || !methodology || !topbar || !menuButton || !sectionBubble) throw new Error("Stasis shell is missing its field elements.");
 
 const numberFormat = new Intl.NumberFormat("en-US");
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
@@ -820,6 +822,14 @@ function createContinuousRenderer(
   let scrollStopTimer: number | null = null;
   let lastPointerWasTouch = false;
 
+  const updateBubbleVisibility = () => {
+    const topbarBounds = topbar.getBoundingClientRect();
+    const bubbleBounds = bubble.getBoundingClientRect();
+    const bubbleVisible = topbarBounds.bottom <= bubbleBounds.top;
+    bubble.classList.toggle("is-visible", bubbleVisible);
+    menuButton.classList.toggle("has-field-backing", bubbleVisible);
+  };
+
   const updateScrollAnchor = () => {
     if (layout.cats.length === 0) {
       scrollAnchorCat = null;
@@ -930,6 +940,7 @@ function createContinuousRenderer(
 
   const onWindowScroll = () => {
     scrolling = true;
+    updateBubbleVisibility();
     updateScrollAnchor();
     if (pinnedCat && !isPinnedCatOnscreen()) {
       const pinChanged = setPinnedCat(null);
@@ -953,6 +964,7 @@ function createContinuousRenderer(
   stage.addEventListener("pointerleave", onPointerLeave);
   stage.addEventListener("keydown", onKeyDown);
   window.addEventListener("scroll", onWindowScroll, { passive: true });
+  updateBubbleVisibility();
   updateScrollAnchor();
   updateBubble();
 
