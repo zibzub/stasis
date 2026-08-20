@@ -1,3 +1,5 @@
+import "@fontsource/oxanium/400.css";
+import "@fontsource/oxanium/600.css";
 import "./styles.css";
 
 type BandKey = "4-5y" | "5-6y" | "6-7y" | "7-8y" | "8-9y" | "9y-plus";
@@ -1181,6 +1183,7 @@ async function start() {
     renderedWidth = width;
     renderer = createContinuousRenderer(field, data, image, overlayState, sectionBubble);
     renderer.setAgeBucketOutline(ageBucketOutlineVisible);
+    field.classList.add("is-ready");
   };
 
   const toggleOverlay = (button: HTMLButtonElement, key: keyof OverlayState) => {

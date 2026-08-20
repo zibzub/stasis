@@ -418,9 +418,13 @@ h1 {
   background-repeat: no-repeat;
   background-size: 100% auto;
   content: "";
+  opacity: 0;
   pointer-events: none;
   transform: translateY(calc(-1 * var(--moon-overlap)));
   margin-bottom: calc(-1 * var(--moon-overlap));
+}
+.band-field.is-ready::after {
+  opacity: 1;
 }
 .continuous-stage {
   position: relative;
